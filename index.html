@@ -341,6 +341,10 @@
     th:nth-child(3), td:nth-child(3) { text-align: left; }
     th { background: rgba(249, 250, 251, 0.96); font-weight: 600; }
 
+    .date-clickable {
+      cursor: pointer;
+    }
+
     th.group-nhap {
       background: rgba(219, 234, 254, 0.96);
       color: var(--group-nhap);
@@ -458,7 +462,7 @@
   <div id="rotateToast" class="rotate-toast"></div>
 
   <!-- Tổng kết ngày đang chọn -->
-  <div class="section-label">Tổng kết ngày: <span id="selectedDateText">--/--/----</span></div>
+  <div id="dailySummaryAnchor" class="section-label">Tổng kết ngày: <span id="selectedDateText">--/--/----</span></div>
   <div class="summary-grid">
     <div class="stat-card daily">
       <span>Tổng Số (Ngày)</span>
@@ -503,7 +507,7 @@
   </div>
 
   <!-- Form nhập tự động lưu -->
-  <div class="card">
+  <div id="entryCardAnchor" class="card">
     <div class="entry-top-bar">
       <div class="top-controls">
         <div>
@@ -540,7 +544,7 @@
           <th rowspan="2">Ngày</th>
           <th colspan="5" class="group-nhap">NHẬP</th>
           <th class="group-ban">BÁN</th>
-          <th colspan="2" class="group-tong">TỔNG</th>
+          <th class="group-tong">TỔNG</th>
           <th rowspan="2"></th>
         </tr>
         <tr>
@@ -551,7 +555,6 @@
           <th class="col-import">Tiền nhập (K)</th>
           <th class="col-sale">Tiền bán ngày (K)</th>
           <th class="col-net">Tổng ngày (Bán − Nhập)</th>
-          <th class="col-net" id="thTongThang">Tổng tháng</th>
         </tr>
       </thead>
       <tbody id="dataBody"></tbody>
@@ -560,10 +563,9 @@
           <td colspan="3" id="footMonthLabel">TỔNG CỘNG THÁNG</td>
           <td id="footKg">0 kg</td>
           <td></td>
-          <td class="col-import" id="footTienNhap">0 K</td>
-          <td class="col-sale" id="footTienBan">0 K</td>
-          <td class="col-net" id="footTongNet">0 K</td>
-          <td class="col-net" id="footTongThang">-</td>
+          <td class="col-import" id="footTienNhap">-</td>
+          <td class="col-sale" id="footTienBan">-</td>
+          <td class="col-net" id="footTongNet">-</td>
           <td></td>
         </tr>
       </tfoot>
@@ -711,6 +713,56 @@
   let isReloadingFromServer = false;
   let calcMonthTriggered = false;
 
+  async function populateTopFormForDate(dateStr) {
+    const [detailRes, saleRes] = await Promise.all([
+      db.from('chi_tiet_ban_ngay')
+        .select('*')
+        .eq('ngay_giao_dich', dateStr)
+        .order('id', { ascending: true }),
+      db.from('tien_ban_ngay')
+        .select('*')
+        .eq('ngay_giao_dich', dateStr)
+        .maybeSingle()
+    ]);
+
+    const saleVal = saleRes?.data?.tien_ban_ngay;
+    tienBanNgayInput.value = saleVal !== undefined && saleVal !== null ? String(Number(saleVal)) : '';
+    updateTienBanPreview();
+
+    const dayRows = detailRes?.data || [];
+    const totalRows = Math.max(DEFAULT_MIN_ROWS, dayRows.length + 1);
+    initDefaultRows(totalRows);
+
+    const rowEls = entryRowsContainer.querySelectorAll('.entry-row');
+    dayRows.forEach((item, idx) => {
+      const rowDiv = rowEls[idx];
+      if (!rowDiv) return;
+      rowDiv.dataset.dbId = String(item.id);
+      rowDiv.dataset.savedDate = dateStr;
+      rowDiv.querySelector('.inp-nguoi-ban').value = item.nguoi_ban || '';
+      rowDiv.querySelector('.inp-nguyen-lieu').value = item.nguyen_lieu || '';
+      rowDiv.querySelector('.inp-kg').value = item.so_luong_kg ?? '';
+      rowDiv.querySelector('.inp-gia-ban').value = item.gia_ban ?? '';
+      const nhapInp = rowDiv.querySelector('.inp-tien-nhap');
+      nhapInp.value = item.tien_nhap ?? '';
+      nhapInp.dataset.manual = 'true';
+    });
+  }
+
+  async function jumpToDate(dateStr) {
+    if (!dateStr) return;
+    ngayInput.value = dateStr;
+    monthFilter.value = dateStr.slice(0, 7);
+    calcMonthTriggered = false;
+    syncCalcButtonUI();
+    await populateTopFormForDate(dateStr);
+    await loadData();
+    const anchor = document.getElementById('dailySummaryAnchor') || document.getElementById('entryCardAnchor');
+    if (anchor) {
+      anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
   function getLocalNotes() {
     try {
       const raw = localStorage.getItem(LOCAL_NOTES_KEY);
@@ -742,7 +794,7 @@
       const tr = document.createElement('tr');
       const safeText = String(item.noi_dung || '').replace(/"/g, '"');
       tr.innerHTML = `
-        <td>${formatDateVN(item.ngay_giao_dich)}</td>
+        <td><span class="date-clickable" onclick="jumpToDate('${item.ngay_giao_dich}')">${formatDateVN(item.ngay_giao_dich)}</span></td>
         <td>
           <input type="text" class="note-edit-input" value="${safeText}"
             onchange="updateNoteItem('${item.id}', this.value)" />
@@ -1242,7 +1294,6 @@
       const endDate = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
       const showMonthAmount = isEndOfMonthReached(monthFilter.value) || calcMonthTriggered;
 
-      document.getElementById('thTongThang').textContent = `Tổng tháng (${monthLabel})`;
       document.getElementById('footMonthLabel').textContent = `TỔNG CỘNG THÁNG ${monthLabel}`;
       document.getElementById('monthCardLabel').textContent = `Tổng Tháng ${monthLabel} (Tiền bán − Nhập)`;
 
@@ -1327,14 +1378,13 @@
         const topTotalTr = document.createElement('tr');
         topTotalTr.className = 'day-header-total';
         topTotalTr.innerHTML = `
-          <td>${formatDateVN(dateKey)}</td>
+          <td><span class="date-clickable" onclick="jumpToDate('${dateKey}')">${formatDateVN(dateKey)}</span></td>
           <td colspan="2">Tổng</td>
           <td>${fmtKg(subKg)}</td>
           <td></td>
           <td class="col-import">${fmtK(subNhap)}</td>
           <td class="col-sale">${fmtK(banCuaNgay)}</td>
           <td class="col-net">${fmtK(netCuaNgay)}</td>
-          <td class="col-net">${showMonthAmount ? fmtK(netCuaNgay) : '-'}</td>
           <td><button type="button" class="btn-del-day" title="Xóa toàn bộ ngày ${formatDateVN(dateKey)} và tiền bán ngày" onclick="deleteWholeDay('${dateKey}')">Xóa</button></td>
         `;
         tbody.appendChild(topTotalTr);
@@ -1342,7 +1392,7 @@
         rows.forEach(row => {
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td>${formatDateVN(row.ngay_giao_dich)}</td>
+            <td><span class="date-clickable" onclick="jumpToDate('${row.ngay_giao_dich}')">${formatDateVN(row.ngay_giao_dich)}</span></td>
             <td>
               <input type="text" class="cell-edit wide" value="${row.nguoi_ban || ''}" placeholder="-"
                 onchange="updateCell(${row.id}, 'nguoi_ban', this.value)" />
@@ -1365,7 +1415,6 @@
             </td>
             <td></td>
             <td></td>
-            <td></td>
             <td><button type="button" class="btn-del" title="Xóa dòng này (giữ tiền bán ngày)" onclick="deleteRow(${row.id})">Xóa</button></td>
           `;
           tbody.appendChild(tr);
@@ -1384,22 +1433,22 @@
 
       const monthTongNetEl = document.getElementById('monthTongNet');
       const monthTongNetFullEl = document.getElementById('monthTongNetFull');
-      const footTongThangEl = document.getElementById('footTongThang');
 
       if (showMonthAmount) {
         monthTongNetEl.textContent = fmtK(monthTongNet) + ' VNĐ';
         monthTongNetFullEl.textContent = fmtFull(monthTongNet);
-        footTongThangEl.textContent = fmtK(monthTongNet);
+        document.getElementById('footKg').textContent = fmtKg(monthKg);
+        document.getElementById('footTienNhap').textContent = fmtK(monthTienNhap);
+        document.getElementById('footTienBan').textContent = fmtK(monthTienBan);
+        document.getElementById('footTongNet').textContent = fmtK(monthTongNet);
       } else {
         monthTongNetEl.textContent = '-';
         monthTongNetFullEl.textContent = 'Cuối tháng mới hiện hoặc bấm "Tính tổng tháng"';
-        footTongThangEl.textContent = '-';
+        document.getElementById('footKg').textContent = '0 kg';
+        document.getElementById('footTienNhap').textContent = '-';
+        document.getElementById('footTienBan').textContent = '-';
+        document.getElementById('footTongNet').textContent = '-';
       }
-
-      document.getElementById('footKg').textContent = fmtKg(monthKg);
-      document.getElementById('footTienNhap').textContent = fmtK(monthTienNhap);
-      document.getElementById('footTienBan').textContent = fmtK(monthTienBan);
-      document.getElementById('footTongNet').textContent = fmtK(monthTongNet);
 
       await loadNotes(startDate, endDate);
     } finally {
@@ -1459,12 +1508,12 @@
       });
   }
 
-  ngayInput.addEventListener('change', () => {
+  ngayInput.addEventListener('change', async () => {
     if (!ngayInput.value) return;
     monthFilter.value = ngayInput.value.slice(0, 7);
     calcMonthTriggered = false;
     syncCalcButtonUI();
-    initDefaultRows(DEFAULT_MIN_ROWS);
+    await populateTopFormForDate(ngayInput.value);
     loadData();
   });
   monthFilter.addEventListener('change', () => {
