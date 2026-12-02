@@ -48,6 +48,45 @@
     }
     h2 { margin: 0; color: var(--primary); font-size: 20px; }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn-rotate {
+      background: #e0e7ff;
+      color: #1e3a8a;
+      border: 1px solid #a5b4fc;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-rotate:hover { background: #c7d2fe; }
+    .btn-rotate.active {
+      background: #1d4ed8;
+      color: #ffffff;
+      border-color: #1d4ed8;
+    }
+
+    .rotate-toast {
+      font-size: 12.5px;
+      color: #1e3a8a;
+      background: rgba(239, 246, 255, 0.95);
+      border: 1px solid #bfdbfe;
+      padding: 6px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      display: none;
+      font-weight: 600;
+    }
+    .rotate-toast.show { display: block; }
+
     .sync-badge {
       display: inline-flex;
       align-items: center;
@@ -199,6 +238,13 @@
       .row-index { grid-column: span 2; text-align: left; padding-bottom: 0; }
     }
 
+    @media (max-width: 900px) and (orientation: landscape) {
+      body { padding: 10px; }
+      .summary-grid { grid-template-columns: repeat(4, minmax(150px, 1fr)); }
+      .entry-row { grid-template-columns: 30px 1.1fr 1.1fr 0.8fr 0.85fr 0.9fr auto; }
+      .row-index { grid-column: auto; text-align: center; padding-bottom: 9px; }
+    }
+
     label { font-size: 12px; font-weight: 600; display: block; margin-bottom: 4px; color: #374151; }
     input {
       padding: 9px 10px;
@@ -344,11 +390,19 @@
 <div class="container">
   <div class="header-bar">
     <h2>Sổ Nhập & Tiền Bán Ngày (Realtime)</h2>
-    <div id="syncStatus" class="sync-badge offline">
-      <span class="sync-dot"></span>
-      <span id="syncText">Đang kết nối...</span>
+    <div class="header-actions">
+      <button type="button" id="btnRotateScreen" class="btn-rotate" onclick="toggleLandscapeMode()">
+        <span>⟳</span>
+        <span id="rotateBtnText">Xoay ngang</span>
+      </button>
+      <div id="syncStatus" class="sync-badge offline">
+        <span class="sync-dot"></span>
+        <span id="syncText">Đang kết nối...</span>
+      </div>
     </div>
   </div>
+
+  <div id="rotateToast" class="rotate-toast"></div>
 
   <!-- Tổng kết ngày đang chọn -->
   <div class="section-label">Tổng kết ngày: <span id="selectedDateText">--/--/----</span></div>
@@ -479,6 +533,73 @@
     const [y, m] = ym.split('-');
     return `${m}/${y}`;
   };
+
+  let landscapeLocked = false;
+  let toastTimer = null;
+
+  function showRotateMessage(msg) {
+    const toast = document.getElementById('rotateToast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('show');
+    }, 4500);
+  }
+
+  function updateRotateButtonUI() {
+    const btn = document.getElementById('btnRotateScreen');
+    const txt = document.getElementById('rotateBtnText');
+    const isLandscapeNow = window.matchMedia && window.matchMedia('(orientation: landscape)').matches;
+    if (landscapeLocked || isLandscapeNow) {
+      btn.classList.add('active');
+      txt.textContent = 'Đang ngang';
+    } else {
+      btn.classList.remove('active');
+      txt.textContent = 'Xoay ngang';
+    }
+  }
+
+  async function toggleLandscapeMode() {
+    const ori = screen.orientation;
+    if (!landscapeLocked) {
+      try {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          await document.documentElement.requestFullscreen().catch(() => {});
+        }
+        if (ori && typeof ori.lock === 'function') {
+          await ori.lock('landscape');
+          landscapeLocked = true;
+          updateRotateButtonUI();
+          showRotateMessage('Đã chuyển sang chế độ xoay ngang.');
+          return;
+        }
+      } catch (err) {
+        // Trình duyệt iOS/Safari hoặc một số trình duyệt không cho khóa xoay qua JS
+      }
+      landscapeLocked = true;
+      updateRotateButtonUI();
+      showRotateMessage('Trình duyệt không tự khóa xoay được — hãy xoay ngang điện thoại hoặc bật Xoay màn hình tự động.');
+    } else {
+      try {
+        if (ori && typeof ori.unlock === 'function') {
+          ori.unlock();
+        }
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen().catch(() => {});
+        }
+      } catch (err) {}
+      landscapeLocked = false;
+      updateRotateButtonUI();
+      showRotateMessage('Đã tắt khóa xoay ngang.');
+    }
+  }
+
+  window.addEventListener('orientationchange', updateRotateButtonUI);
+  if (window.matchMedia) {
+    window.matchMedia('(orientation: landscape)').addEventListener('change', updateRotateButtonUI);
+  }
+  updateRotateButtonUI();
 
   function parseSumExpression(rawStr) {
     const cleaned = String(rawStr || '').trim();
