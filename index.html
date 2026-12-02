@@ -47,6 +47,7 @@
       backdrop-filter: blur(4px);
     }
     h2 { margin: 0; color: var(--primary); font-size: 20px; }
+    h3 { margin: 0 0 10px; font-size: 16px; color: #1e293b; }
 
     .header-actions {
       display: flex;
@@ -384,6 +385,58 @@
       padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 700;
     }
     .btn-del-day:hover { background: #fca5a5; }
+
+    /* Bảng ghi chú */
+    .note-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .note-add-form {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .note-input {
+      flex: 1;
+      min-width: 220px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 14px;
+      background: rgba(255, 255, 255, 0.96);
+    }
+    .btn-add-note {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #7dd3fc;
+      padding: 9px 14px;
+      border-radius: 6px;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+    .btn-add-note:hover { background: #bae6fd; }
+    .note-table th, .note-table td {
+      text-align: left;
+      white-space: normal;
+    }
+    .note-table th:last-child, .note-table td:last-child {
+      text-align: right;
+      white-space: nowrap;
+      width: 80px;
+    }
+    .note-edit-input {
+      width: 100%;
+      padding: 6px 8px;
+      font-size: 13.5px;
+      border: 1px solid #d1d5db;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.96);
+    }
   </style>
 </head>
 <body>
@@ -516,6 +569,32 @@
       </tfoot>
     </table>
   </div>
+
+  <!-- Bảng ghi chú -->
+  <div class="card">
+    <div class="note-header">
+      <h3 style="margin:0;">Bảng Ghi Chú</h3>
+      <span style="font-size:12.5px; color:#4b5563;" id="noteCountText">0 ghi chú</span>
+    </div>
+
+    <div class="note-add-form">
+      <input type="text" id="newNoteInput" class="note-input" placeholder="Nhập ghi chú (VD: Nợ tiền bao đường, dặn giao sớm...)" onkeydown="if(event.key==='Enter') addNoteItem()" />
+      <button type="button" class="btn-add-note" onclick="addNoteItem()">+ Thêm ghi chú</button>
+    </div>
+
+    <div class="table-wrap">
+      <table class="note-table">
+        <thead>
+          <tr>
+            <th style="width: 115px;">Ngày</th>
+            <th>Nội dung ghi chú</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="noteBody"></tbody>
+      </table>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -524,6 +603,7 @@
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   const DEFAULT_MIN_ROWS = 5;
+  const LOCAL_NOTES_KEY = 'so_nhap_ban_ngay_notes_v1';
   const fmtK = (n) => Number(n || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' K';
   const fmtKg = (n) => Number(n || 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) + ' kg';
   const fmtFull = (n) => '= ' + Math.round(Number(n || 0) * 1000).toLocaleString('vi-VN') + ' ₫';
@@ -536,6 +616,7 @@
 
   let landscapeLocked = false;
   let toastTimer = null;
+  let notesTableMissingOnServer = false;
 
   function showRotateMessage(msg) {
     const toast = document.getElementById('rotateToast');
@@ -574,9 +655,7 @@
           showRotateMessage('Đã chuyển sang chế độ xoay ngang.');
           return;
         }
-      } catch (err) {
-        // Trình duyệt iOS/Safari hoặc một số trình duyệt không cho khóa xoay qua JS
-      }
+      } catch (err) {}
       landscapeLocked = true;
       updateRotateButtonUI();
       showRotateMessage('Trình duyệt không tự khóa xoay được — hãy xoay ngang điện thoại hoặc bật Xoay màn hình tự động.');
@@ -625,9 +704,159 @@
   const entryRowsContainer = document.getElementById('entryRows');
   const autoSaveStatus = document.getElementById('autoSaveStatus');
   const btnCalcMonth = document.getElementById('btnCalcMonth');
+  const newNoteInput = document.getElementById('newNoteInput');
+  const noteBody = document.getElementById('noteBody');
+  const noteCountText = document.getElementById('noteCountText');
 
   let isReloadingFromServer = false;
   let calcMonthTriggered = false;
+
+  function getLocalNotes() {
+    try {
+      const raw = localStorage.getItem(LOCAL_NOTES_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function setLocalNotes(list) {
+    try {
+      localStorage.setItem(LOCAL_NOTES_KEY, JSON.stringify(list));
+    } catch {}
+  }
+
+  function renderNotesTable(notes) {
+    noteBody.innerHTML = '';
+    noteCountText.textContent = `${notes.length} ghi chú`;
+
+    if (notes.length === 0) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td colspan="3" style="text-align:center; color:#6b7280;">Chưa có ghi chú nào.</td>`;
+      noteBody.appendChild(tr);
+      return;
+    }
+
+    notes.forEach(item => {
+      const tr = document.createElement('tr');
+      const safeText = String(item.noi_dung || '').replace(/"/g, '"');
+      tr.innerHTML = `
+        <td>${formatDateVN(item.ngay_giao_dich)}</td>
+        <td>
+          <input type="text" class="note-edit-input" value="${safeText}"
+            onchange="updateNoteItem('${item.id}', this.value)" />
+        </td>
+        <td>
+          <button type="button" class="btn-del" onclick="deleteNoteItem('${item.id}')">Xóa</button>
+        </td>
+      `;
+      noteBody.appendChild(tr);
+    });
+  }
+
+  async function loadNotes(startDate, endDate) {
+    if (!notesTableMissingOnServer) {
+      const { data, error } = await db
+        .from('ghi_chu_ngay')
+        .select('*')
+        .gte('ngay_giao_dich', startDate)
+        .lte('ngay_giao_dich', endDate)
+        .order('ngay_giao_dich', { ascending: false })
+        .order('id', { ascending: false });
+
+      if (!error) {
+        renderNotesTable(data || []);
+        return;
+      }
+      notesTableMissingOnServer = true;
+    }
+
+    const localList = getLocalNotes()
+      .filter(n => n.ngay_giao_dich >= startDate && n.ngay_giao_dich <= endDate)
+      .sort((a, b) => String(b.ngay_giao_dich).localeCompare(String(a.ngay_giao_dich)) || String(b.id).localeCompare(String(a.id)));
+    renderNotesTable(localList);
+  }
+
+  async function addNoteItem() {
+    const content = newNoteInput.value.trim();
+    if (!content) return;
+
+    const dateVal = ngayInput.value;
+    setSaveState('⏳ Đang lưu ghi chú...', true);
+
+    if (!notesTableMissingOnServer) {
+      const { error } = await db
+        .from('ghi_chu_ngay')
+        .insert([{ ngay_giao_dich: dateVal, noi_dung: content }]);
+      if (!error) {
+        newNoteInput.value = '';
+        setSaveState('✓ Đã lưu ghi chú lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
+        await loadData();
+        return;
+      }
+      notesTableMissingOnServer = true;
+    }
+
+    const list = getLocalNotes();
+    list.unshift({
+      id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      ngay_giao_dich: dateVal,
+      noi_dung: content
+    });
+    setLocalNotes(list);
+    newNoteInput.value = '';
+    setSaveState('✓ Đã lưu ghi chú lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
+    await loadData();
+  }
+
+  async function updateNoteItem(id, rawText) {
+    const nextText = String(rawText || '').trim();
+    if (!nextText) {
+      await deleteNoteItem(id);
+      return;
+    }
+
+    setSaveState('⏳ Đang cập nhật ghi chú...', true);
+    if (!notesTableMissingOnServer && !String(id).startsWith('local_')) {
+      const { error } = await db
+        .from('ghi_chu_ngay')
+        .update({ noi_dung: nextText })
+        .eq('id', id);
+      if (!error) {
+        setSaveState('✓ Đã cập nhật ghi chú lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
+        await loadData();
+        return;
+      }
+    }
+
+    const list = getLocalNotes().map(item =>
+      String(item.id) === String(id) ? { ...item, noi_dung: nextText } : item
+    );
+    setLocalNotes(list);
+    setSaveState('✓ Đã cập nhật ghi chú lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
+    await loadData();
+  }
+
+  async function deleteNoteItem(id) {
+    setSaveState('⏳ Đang xóa ghi chú...', true);
+    if (!notesTableMissingOnServer && !String(id).startsWith('local_')) {
+      const { error } = await db
+        .from('ghi_chu_ngay')
+        .delete()
+        .eq('id', id);
+      if (!error) {
+        setSaveState('✓ Đã xóa ghi chú', false);
+        await loadData();
+        return;
+      }
+    }
+
+    const list = getLocalNotes().filter(item => String(item.id) !== String(id));
+    setLocalNotes(list);
+    setSaveState('✓ Đã xóa ghi chú', false);
+    await loadData();
+  }
 
   function updateTienBanPreview() {
     const parsed = parseSumExpression(tienBanNgayInput.value);
@@ -1171,6 +1400,8 @@
       document.getElementById('footTienNhap').textContent = fmtK(monthTienNhap);
       document.getElementById('footTienBan').textContent = fmtK(monthTienBan);
       document.getElementById('footTongNet').textContent = fmtK(monthTongNet);
+
+      await loadNotes(startDate, endDate);
     } finally {
       isReloadingFromServer = false;
     }
@@ -1216,6 +1447,7 @@
     db.channel('realtime-nhap-ban-ngay')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chi_tiet_ban_ngay' }, loadData)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tien_ban_ngay' }, loadData)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ghi_chu_ngay' }, loadData)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           badge.classList.remove('offline');
