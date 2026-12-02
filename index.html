@@ -814,8 +814,8 @@
         .select('*')
         .gte('ngay_giao_dich', startDate)
         .lte('ngay_giao_dich', endDate)
-        .order('ngay_giao_dich', { ascending: false })
-        .order('id', { ascending: false });
+        .order('ngay_giao_dich', { ascending: true })
+        .order('id', { ascending: true });
 
       if (!error) {
         renderNotesTable(data || []);
@@ -826,7 +826,7 @@
 
     const localList = getLocalNotes()
       .filter(n => n.ngay_giao_dich >= startDate && n.ngay_giao_dich <= endDate)
-      .sort((a, b) => String(b.ngay_giao_dich).localeCompare(String(a.ngay_giao_dich)) || String(b.id).localeCompare(String(a.id)));
+      .sort((a, b) => String(a.ngay_giao_dich).localeCompare(String(b.ngay_giao_dich)) || String(a.id).localeCompare(String(b.id)));
     renderNotesTable(localList);
   }
 
@@ -851,7 +851,7 @@
     }
 
     const list = getLocalNotes();
-    list.unshift({
+    list.push({
       id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       ngay_giao_dich: dateVal,
       noi_dung: content
@@ -1302,8 +1302,8 @@
           .select('*')
           .gte('ngay_giao_dich', startDate)
           .lte('ngay_giao_dich', endDate)
-          .order('ngay_giao_dich', { ascending: false })
-          .order('id', { ascending: false }),
+          .order('ngay_giao_dich', { ascending: true })
+          .order('id', { ascending: true }),
         db.from('tien_ban_ngay')
           .select('*')
           .gte('ngay_giao_dich', startDate)
@@ -1337,7 +1337,7 @@
         ...details.map(d => d.ngay_giao_dich),
         ...Object.keys(saleMap)
       ]);
-      const sortedDates = Array.from(allDatesSet).sort((a, b) => b.localeCompare(a));
+      const sortedDates = Array.from(allDatesSet).sort((a, b) => a.localeCompare(b));
 
       const groupedByDate = {};
       details.forEach(row => {
@@ -1392,7 +1392,7 @@
         rows.forEach(row => {
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td><span class="date-clickable" onclick="jumpToDate('${row.ngay_giao_dich}')">${formatDateVN(row.ngay_giao_dich)}</span></td>
+            <td></td>
             <td>
               <input type="text" class="cell-edit wide" value="${row.nguoi_ban || ''}" placeholder="-"
                 onchange="updateCell(${row.id}, 'nguoi_ban', this.value)" />
