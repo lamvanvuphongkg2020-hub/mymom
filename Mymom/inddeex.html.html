@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sổ Nhập & Tiền Bán Ngày (Realtime)</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #1a73e8;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --border: #e5e7eb;
+      --sale: #b45309;
+      --import: #dc2626;
+      --net: #16a34a;
+      --group-nhap: #1e40af;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; }
+    .container { max-width: 1280px; margin: 0 auto; }
+
+    .header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    h2 { margin: 0; color: var(--primary); font-size: 20px; }
+
+    .sync-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      background: #ecfdf5;
+      color: #065f46;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 600;
+      border: 1px solid #a7f3d0;
+    }
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      background: #10b981;
+      border-radius: 50%;
+      animation: pulse 1.8s infinite;
+    }
+    .sync-badge.offline {
+      background: #fef2f2;
+      color: #991b1b;
+      border-color: #fecaca;
+    }
+    .sync-badge.offline .sync-dot { background: #ef4444; animation: none; }
+    .sync-badge.saving {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #bfdbfe;
+    }
+    .sync-badge.saving .sync-dot { background: #2563eb; }
+
+    @keyframes pulse {
+      0% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.25); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    .section-label {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #4b5563;
+      margin: 14px 0 8px;
+      letter-spacing: 0.4px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--card);
+      padding: 14px 16px;
+      border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      border-left: 4px solid var(--primary);
+    }
+    .stat-card.daily { border-left-color: #f59e0b; }
+    .stat-card.month-net { border-left-color: var(--net); }
+    .stat-card span { font-size: 12.5px; color: #6b7280; display: block; font-weight: 600; }
+    .stat-card strong { font-size: 20px; margin-top: 4px; display: block; }
+    .stat-card small { font-size: 12px; color: #6b7280; display: block; margin-top: 2px; }
+    .text-sale { color: var(--sale); }
+    .text-import { color: var(--import); }
+    .text-net { color: var(--net); }
+
+    .card {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      margin-bottom: 18px;
+    }
+
+    .entry-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .top-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: flex-end;
+    }
+    .tien-ban-box {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      padding: 8px 12px;
+      border-radius: 8px;
+    }
+    .tien-ban-box label { color: var(--sale); }
+    .tien-ban-hint {
+      font-size: 11.5px;
+      color: #92400e;
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    .nhap-group-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .nhap-group-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: var(--group-nhap);
+      letter-spacing: 0.6px;
+      margin-bottom: 10px;
+    }
+
+    .entry-rows { display: flex; flex-direction: column; gap: 10px; }
+    .entry-row {
+      display: grid;
+      grid-template-columns: 34px 1.15fr 1.15fr 0.8fr 0.9fr 0.95fr auto;
+      gap: 8px;
+      align-items: end;
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+    }
+    .row-index {
+      font-size: 12px;
+      font-weight: 700;
+      color: #64748b;
+      text-align: center;
+      padding-bottom: 9px;
+    }
+    @media (max-width: 900px) {
+      .entry-row { grid-template-columns: 1fr 1fr; }
+      .row-index { grid-column: span 2; text-align: left; padding-bottom: 0; }
+    }
+
+    label { font-size: 12px; font-weight: 600; display: block; margin-bottom: 4px; color: #374151; }
+    input {
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 14px;
+      background: #fff;
+      width: 100%;
+    }
+    .top-controls input { width: auto; }
+    input:focus { outline: none; border-color: var(--primary); }
+
+    .cell-edit {
+      width: 90px;
+      padding: 5px 7px;
+      font-size: 13px;
+      border: 1px solid #d1d5db;
+      border-radius: 5px;
+      background: #fff;
+    }
+    .cell-edit.wide { width: 120px; }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    button {
+      padding: 9px 14px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-add-row {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px dashed #7dd3fc;
+    }
+    .btn-add-row:hover { background: #bae6fd; }
+    .btn-calc-month {
+      background: #dcfce7;
+      color: #15803d;
+      border: 1px solid #86efac;
+      padding: 7px 12px;
+      font-size: 13px;
+    }
+    .btn-calc-month:hover { background: #bbf7d0; }
+    .btn-calc-month.active {
+      background: #16a34a;
+      color: #ffffff;
+    }
+    .btn-remove-row {
+      background: #fee2e2;
+      color: #b91c1c;
+      padding: 9px 11px;
+    }
+    .auto-save-note {
+      font-size: 13px;
+      color: #15803d;
+      font-weight: 600;
+    }
+
+    .filter-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .month-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .filter-bar input { width: auto; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 9px 8px; border-bottom: 1px solid var(--border); border-right: 1px solid #f1f5f9; text-align: right; white-space: nowrap; }
+    th:nth-child(1), td:nth-child(1),
+    th:nth-child(2), td:nth-child(2),
+    th:nth-child(3), td:nth-child(3) { text-align: left; }
+    th { background: #f9fafb; font-weight: 600; }
+
+    th.group-nhap {
+      background: #dbeafe;
+      color: var(--group-nhap);
+      text-align: center;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      border-bottom: 2px solid #93c5fd;
+    }
+    th.group-ban {
+      background: #fef3c7;
+      color: var(--sale);
+      text-align: center;
+      font-weight: 800;
+      border-bottom: 2px solid #fcd34d;
+    }
+    th.group-tong {
+      background: #dcfce7;
+      color: var(--net);
+      text-align: center;
+      font-weight: 800;
+      border-bottom: 2px solid #86efac;
+    }
+
+    th.col-import, td.col-import { background: #fef2f2; color: var(--import); font-weight: 600; }
+    th.col-sale, td.col-sale { background: #fffbeb; color: var(--sale); font-weight: 700; }
+    th.col-net, td.col-net { background: #f0fdf4; color: var(--net); font-weight: 700; }
+
+    tr.day-header-total td {
+      background: #f1f5f9;
+      font-weight: 700;
+      color: #1e293b;
+      border-top: 2px solid #cbd5e1;
+      border-bottom: 1px dashed #94a3b8;
+    }
+    tfoot td { font-weight: 700; background: #eff6ff; border-top: 2px solid #93c5fd; font-size: 15px; }
+    .btn-del {
+      background: #fee2e2; color: #b91c1c; border: none;
+      padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;
+    }
+    .btn-del-day {
+      background: #fecaca; color: #991b1b; border: 1px solid #f87171;
+      padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 700;
+    }
+    .btn-del-day:hover { background: #fca5a5; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header-bar">
+    <h2>Sổ Nhập & Tiền Bán Ngày (Realtime)</h2>
+    <div id="syncStatus" class="sync-badge offline">
+      <span class="sync-dot"></span>
+      <span id="syncText">Đang kết nối...</span>
+    </div>
+  </div>
+
+  <!-- Tổng kết ngày đang chọn -->
+  <div class="section-label">Tổng kết ngày: <span id="selectedDateText">--/--/----</span></div>
+  <div class="summary-grid">
+    <div class="stat-card daily">
+      <span>Tổng Số (Ngày)</span>
+      <strong id="dayKg">0 kg</strong>
+      <small>Sửa trực tiếp trên bảng được</small>
+    </div>
+    <div class="stat-card daily">
+      <span>Tiền Bán Nguyên Ngày</span>
+      <strong class="text-sale" id="dayTienBan">0 K VNĐ</strong>
+      <small id="dayTienBanFull">= 0 ₫</small>
+    </div>
+    <div class="stat-card daily">
+      <span>Tiền Nhập (Ngày = Số × Giá)</span>
+      <strong class="text-import" id="dayTienNhap">0 K VNĐ</strong>
+      <small id="dayTienNhapFull">= 0 ₫</small>
+    </div>
+    <div class="stat-card daily">
+      <span>Tổng Nguyên Ngày (Tiền bán − Nhập)</span>
+      <strong class="text-net" id="dayTongNet">0 K VNĐ</strong>
+      <small id="dayTongNetFull">= 0 ₫</small>
+    </div>
+  </div>
+
+  <!-- Tổng kết cuối tháng -->
+  <div class="filter-bar">
+    <div class="section-label" style="margin:0;">Tổng kết cuối tháng:</div>
+    <div class="month-actions">
+      <div>
+        <label for="monthFilter" style="display:inline; margin-right:6px;">Tháng / Năm:</label>
+        <input type="month" id="monthFilter" />
+      </div>
+      <button type="button" id="btnCalcMonth" class="btn-calc-month" onclick="toggleCalcMonth()">Tính tổng tháng</button>
+    </div>
+  </div>
+
+  <div class="summary-grid">
+    <div class="stat-card month-net">
+      <span id="monthCardLabel">Tổng Tháng (Tiền bán − Nhập)</span>
+      <strong class="text-net" id="monthTongNet">-</strong>
+      <small id="monthTongNetFull">Cuối tháng mới hiện hoặc bấm "Tính tổng tháng"</small>
+    </div>
+  </div>
+
+  <!-- Form nhập tự động lưu -->
+  <div class="card">
+    <div class="entry-top-bar">
+      <div class="top-controls">
+        <div>
+          <label for="ngay">Ngày ghi sổ (Realtime)</label>
+          <input type="date" id="ngay" required />
+        </div>
+        <div class="tien-ban-box">
+          <label for="tienBanNgayInput">Tiền bán nguyên 1 ngày (K VNĐ - cộng thêm được)</label>
+          <input type="text" id="tienBanNgayInput" inputmode="decimal" placeholder="VD: 250,150" style="width: 185px;" />
+          <div class="tien-ban-hint" id="tienBanSumPreview">Nhập nhiều số cách nhau dấu , hoặc + để tự cộng</div>
+        </div>
+      </div>
+      <div style="font-size: 12.5px; color: #4b5563;">
+        * <strong>Tiền nhập = Số × Giá</strong>; <strong>Tổng nguyên ngày = Tiền bán − Nhập</strong>. Bỏ trống cột nào thì cột khác vẫn tính bình thường.
+      </div>
+    </div>
+
+    <div class="nhap-group-box">
+      <div class="nhap-group-title">Nhập (Người bán → Nguyên liệu → Số → Giá → Tiền nhập)</div>
+      <div id="entryRows" class="entry-rows"></div>
+    </div>
+
+    <div class="btn-group">
+      <button type="button" class="btn-add-row" onclick="addEntryRow()">+ Thêm hàng</button>
+      <span class="auto-save-note" id="autoSaveStatus">✓ Nhập tới đâu tự lưu lên Supabase tới đó</span>
+    </div>
+  </div>
+
+  <!-- Bảng chi tiết từng ngày -->
+  <div class="card table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th rowspan="2">Ngày</th>
+          <th colspan="5" class="group-nhap">NHẬP</th>
+          <th class="group-ban">BÁN</th>
+          <th colspan="2" class="group-tong">TỔNG</th>
+          <th rowspan="2"></th>
+        </tr>
+        <tr>
+          <th>Người bán</th>
+          <th>Nguyên liệu</th>
+          <th>Số (kg)</th>
+          <th class="col-sale">Giá (K)</th>
+          <th class="col-import">Tiền nhập (K)</th>
+          <th class="col-sale">Tiền bán ngày (K)</th>
+          <th class="col-net">Tổng ngày (Bán − Nhập)</th>
+          <th class="col-net" id="thTongThang">Tổng tháng</th>
+        </tr>
+      </thead>
+      <tbody id="dataBody"></tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3" id="footMonthLabel">TỔNG CỘNG THÁNG</td>
+          <td id="footKg">0 kg</td>
+          <td></td>
+          <td class="col-import" id="footTienNhap">0 K</td>
+          <td class="col-sale" id="footTienBan">0 K</td>
+          <td class="col-net" id="footTongNet">0 K</td>
+          <td class="col-net" id="footTongThang">-</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://ojhonlyxmpacfuiktiqb.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_qDggh-mFtijKphNs5bpnOA_1vZ6CWYG';
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const DEFAULT_MIN_ROWS = 5;
+  const fmtK = (n) => Number(n || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' K';
+  const fmtKg = (n) => Number(n || 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) + ' kg';
+  const fmtFull = (n) => '= ' + Math.round(Number(n || 0) * 1000).toLocaleString('vi-VN') + ' ₫';
+  const formatDateVN = (isoDate) => isoDate.split('-').reverse().join('/');
+  const formatMonthVN = (ym) => {
+    if (!ym || !ym.includes('-')) return '';
+    const [y, m] = ym.split('-');
+    return `${m}/${y}`;
+  };
+
+  // Phân tích chuỗi như "250,150", "250, 150" hoặc "250 + 150" thành tổng các số
+  function parseSumExpression(rawStr) {
+    const cleaned = String(rawStr || '').trim();
+    if (!cleaned) return { total: 0, parts: [], hasMultiple: false };
+    const parts = cleaned
+      .split(/[,+\n]+/)
+      .map(s => s.trim())
+      .filter(s => s !== '')
+      .map(s => Number(s.replace(/\s+/g, '')))
+      .filter(n => !Number.isNaN(n));
+    const total = parts.reduce((acc, n) => acc + n, 0);
+    return {
+      total: Number(total.toFixed(3)),
+      parts,
+      hasMultiple: parts.length > 1
+    };
+  }
+
+  const ngayInput = document.getElementById('ngay');
+  const monthFilter = document.getElementById('monthFilter');
+  const tienBanNgayInput = document.getElementById('tienBanNgayInput');
+  const tienBanSumPreview = document.getElementById('tienBanSumPreview');
+  const entryRowsContainer = document.getElementById('entryRows');
+  const autoSaveStatus = document.getElementById('autoSaveStatus');
+  const btnCalcMonth = document.getElementById('btnCalcMonth');
+
+  let isReloadingFromServer = false;
+  let calcMonthTriggered = false;
+
+  function updateTienBanPreview() {
+    const parsed = parseSumExpression(tienBanNgayInput.value);
+    if (!tienBanNgayInput.value.trim()) {
+      tienBanSumPreview.textContent = 'Nhập nhiều số cách nhau dấu , hoặc + để tự cộng';
+    } else if (parsed.hasMultiple) {
+      tienBanSumPreview.textContent = `Cộng: ${parsed.parts.join(' + ')} = ${fmtK(parsed.total)}`;
+    } else {
+      tienBanSumPreview.textContent = `Hiện tại: ${fmtK(parsed.total)} (gõ thêm ,150 để cộng)`;
+    }
+  }
+
+  function setSaveState(msg, isSaving = false) {
+    autoSaveStatus.textContent = msg;
+    const badge = document.getElementById('syncStatus');
+    const syncText = document.getElementById('syncText');
+    if (isSaving) {
+      badge.classList.remove('offline');
+      badge.classList.add('saving');
+      syncText.textContent = 'Đang tự lưu...';
+    } else if (!badge.classList.contains('offline')) {
+      badge.classList.remove('saving');
+      syncText.textContent = 'Đang đồng bộ trực tiếp';
+    }
+  }
+
+  function getNowRealtimeDate() {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return {
+      dateStr: `${yyyy}-${mm}-${dd}`,
+      monthStr: `${yyyy}-${mm}`,
+      dayOfMonth: now.getDate()
+    };
+  }
+
+  function isEndOfMonthReached(yearMonthStr) {
+    const today = getNowRealtimeDate();
+    if (yearMonthStr < today.monthStr) return true;
+    if (yearMonthStr > today.monthStr) return false;
+    const [y, m] = yearMonthStr.split('-').map(Number);
+    const lastDayOfMonth = new Date(y, m, 0).getDate();
+    return today.dayOfMonth >= Math.min(27, lastDayOfMonth);
+  }
+
+  function syncCalcButtonUI() {
+    if (calcMonthTriggered) {
+      btnCalcMonth.classList.add('active');
+      btnCalcMonth.textContent = 'Ẩn tổng tháng';
+    } else {
+      btnCalcMonth.classList.remove('active');
+      btnCalcMonth.textContent = 'Tính tổng tháng';
+    }
+  }
+
+  function toggleCalcMonth() {
+    calcMonthTriggered = !calcMonthTriggered;
+    syncCalcButtonUI();
+    loadData();
+  }
+
+  let currentRealtimeDate = getNowRealtimeDate().dateStr;
+  ngayInput.value = currentRealtimeDate;
+  monthFilter.value = getNowRealtimeDate().monthStr;
+
+  function refreshRowIndices() {
+    const rows = entryRowsContainer.querySelectorAll('.entry-row');
+    rows.forEach((row, index) => {
+      const idxEl = row.querySelector('.row-index');
+      if (idxEl) idxEl.textContent = `#${index + 1}`;
+    });
+  }
+
+  function hasAnyValueInRow(rowDiv) {
+    const nb = rowDiv.querySelector('.inp-nguoi-ban').value.trim();
+    const nl = rowDiv.querySelector('.inp-nguyen-lieu').value.trim();
+    const kgRaw = rowDiv.querySelector('.inp-kg').value;
+    const gbRaw = rowDiv.querySelector('.inp-gia-ban').value;
+    const nhapRaw = rowDiv.querySelector('.inp-tien-nhap').value;
+    return Boolean(nb || nl || kgRaw !== '' || gbRaw !== '' || nhapRaw !== '');
+  }
+
+  function recalcRowImport(rowDiv, forceFromPrice = false) {
+    const kgInp = rowDiv.querySelector('.inp-kg');
+    const gbInp = rowDiv.querySelector('.inp-gia-ban');
+    const nhapInp = rowDiv.querySelector('.inp-tien-nhap');
+
+    if (forceFromPrice || nhapInp.dataset.manual !== 'true') {
+      const kg = kgInp.value === '' ? 0 : Number(kgInp.value);
+      const gb = gbInp.value === '' ? 0 : Number(gbInp.value);
+      const calcNhap = kg * gb;
+      nhapInp.value = calcNhap ? Number(calcNhap.toFixed(3)) : '';
+      nhapInp.dataset.manual = 'false';
+    }
+  }
+
+  function clearDraftRowIfMatchesId(id) {
+    entryRowsContainer.querySelectorAll('.entry-row').forEach(r => {
+      if (r.dataset.dbId === String(id)) {
+        delete r.dataset.dbId;
+        delete r.dataset.savedDate;
+        r.querySelectorAll('input').forEach(inp => {
+          inp.value = '';
+          delete inp.dataset.manual;
+        });
+      }
+    });
+  }
+
+  async function syncRowToSupabase(rowDiv) {
+    if (rowDiv.dataset.saving === 'true') {
+      rowDiv.dataset.pending = 'true';
+      return;
+    }
+
+    const nb = rowDiv.querySelector('.inp-nguoi-ban').value.trim();
+    const nl = rowDiv.querySelector('.inp-nguyen-lieu').value.trim();
+    const kgRaw = rowDiv.querySelector('.inp-kg').value;
+    const gbRaw = rowDiv.querySelector('.inp-gia-ban').value;
+    const nhapRaw = rowDiv.querySelector('.inp-tien-nhap').value;
+    const existingId = rowDiv.dataset.dbId;
+
+    if (!nb && !nl && kgRaw === '' && gbRaw === '' && nhapRaw === '') {
+      if (existingId) {
+        delete rowDiv.dataset.dbId;
+        delete rowDiv.dataset.savedDate;
+        await db.from('chi_tiet_ban_ngay').delete().eq('id', existingId);
+        await loadData();
+      }
+      return;
+    }
+
+    const kgNum = kgRaw === '' ? 0 : Number(kgRaw);
+    const gbNum = gbRaw === '' ? 0 : Number(gbRaw);
+    const nhapNum = nhapRaw === '' ? (kgNum * gbNum) : Number(nhapRaw);
+    const activeDate = ngayInput.value;
+
+    rowDiv.dataset.saving = 'true';
+    setSaveState('⏳ Đang lưu lên Supabase...', true);
+
+    const payload = {
+      ngay_giao_dich: activeDate,
+      nguoi_ban: nb,
+      nguyen_lieu: nl,
+      so_luong_kg: kgNum,
+      gia_ban: gbNum,
+      tien_nhap: nhapNum
+    };
+
+    try {
+      if (existingId) {
+        const { error } = await db.from('chi_tiet_ban_ngay').update(payload).eq('id', existingId);
+        if (error) throw error;
+        rowDiv.dataset.savedDate = activeDate;
+      } else {
+        const { data, error } = await db.from('chi_tiet_ban_ngay').insert([payload]).select('id').single();
+        if (error) throw error;
+        if (data?.id) {
+          rowDiv.dataset.dbId = String(data.id);
+          rowDiv.dataset.savedDate = activeDate;
+        }
+      }
+
+      if (monthFilter.value !== activeDate.slice(0, 7)) {
+        monthFilter.value = activeDate.slice(0, 7);
+      }
+      setSaveState('✓ Đã tự động lưu lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
+      await loadData();
+    } catch (err) {
+      console.error('Lỗi tự lưu:', err.message);
+      setSaveState('⚠ Lỗi lưu: ' + err.message, false);
+    } finally {
+      rowDiv.dataset.saving = 'false';
+      if (rowDiv.dataset.pending === 'true') {
+        rowDiv.dataset.pending = 'false';
+        syncRowToSupabase(rowDiv);
+      }
+    }
+  }
+
+  function addEntryRow() {
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'entry-row';
+    rowDiv.innerHTML = `
+      <div class="row-index">#1</div>
+      <div>
+        <label>Người bán</label>
+        <input type="text" class="inp-nguoi-ban" placeholder="Bỏ trống nếu chưa có" />
+      </div>
+      <div>
+        <label>Nguyên liệu</label>
+        <input type="text" class="inp-nguyen-lieu" placeholder="VD: Đường, Bột..." />
+      </div>
+      <div>
+        <label>Số (kg)</label>
+        <input type="number" class="inp-kg" step="any" placeholder="VD: 2.5" />
+      </div>
+      <div>
+        <label style="color: var(--sale);">Giá (K)</label>
+        <input type="number" class="inp-gia-ban" step="any" placeholder="VD: 32" />
+      </div>
+      <div>
+        <label style="color: var(--import);">Tiền nhập (K = Số × Giá)</label>
+        <input type="number" class="inp-tien-nhap" step="any" placeholder="Tự tính Số × Giá" />
+      </div>
+      <div>
+        <button type="button" class="btn-remove-row" title="Xóa dòng này" onclick="removeEntryRow(this)">✕</button>
+      </div>
+    `;
+
+    const kgInp = rowDiv.querySelector('.inp-kg');
+    const gbInp = rowDiv.querySelector('.inp-gia-ban');
+    const nhapInp = rowDiv.querySelector('.inp-tien-nhap');
+
+    nhapInp.addEventListener('input', () => {
+      nhapInp.dataset.manual = nhapInp.value !== '' ? 'true' : 'false';
+    });
+
+    [kgInp, gbInp].forEach(numInp => {
+      numInp.addEventListener('input', () => {
+        recalcRowImport(rowDiv, true);
+      });
+    });
+
+    let timer = null;
+    rowDiv.querySelectorAll('input').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const rows = entryRowsContainer.querySelectorAll('.entry-row');
+        const lastRow = rows[rows.length - 1];
+        if (rowDiv === lastRow && hasAnyValueInRow(lastRow)) {
+          addEntryRow();
+        }
+        clearTimeout(timer);
+        timer = setTimeout(() => syncRowToSupabase(rowDiv), 450);
+      });
+      inp.addEventListener('change', () => {
+        clearTimeout(timer);
+        syncRowToSupabase(rowDiv);
+      });
+    });
+
+    entryRowsContainer.appendChild(rowDiv);
+    refreshRowIndices();
+  }
+
+  function initDefaultRows(count = DEFAULT_MIN_ROWS) {
+    entryRowsContainer.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      addEntryRow();
+    }
+  }
+
+  async function removeEntryRow(btn) {
+    const rowDiv = btn.closest('.entry-row');
+    const existingId = rowDiv.dataset.dbId;
+
+    setSaveState('⏳ Đang xóa dòng...', true);
+    if (existingId) {
+      await db.from('chi_tiet_ban_ngay').delete().eq('id', existingId);
+    }
+
+    if (entryRowsContainer.children.length > DEFAULT_MIN_ROWS) {
+      rowDiv.remove();
+      refreshRowIndices();
+    } else {
+      delete rowDiv.dataset.dbId;
+      delete rowDiv.dataset.savedDate;
+      rowDiv.querySelectorAll('input').forEach(inp => {
+        inp.value = '';
+        delete inp.dataset.manual;
+      });
+    }
+
+    setSaveState('✓ Đã xóa dòng (giữ nguyên tiền bán ngày)', false);
+    if (existingId) await loadData();
+  }
+
+  initDefaultRows(DEFAULT_MIN_ROWS);
+
+  let banTimer = null;
+  async function saveDailySaleAuto(normalizeDisplay = false) {
+    const dateVal = ngayInput.value;
+    const rawText = tienBanNgayInput.value.trim();
+    const parsed = parseSumExpression(rawText);
+    const val = rawText === '' ? 0 : parsed.total;
+
+    updateTienBanPreview();
+    setSaveState('⏳ Đang lưu tiền bán ngày...', true);
+
+    if (val === 0 && rawText === '') {
+      await db.from('tien_ban_ngay').delete().eq('ngay_giao_dich', dateVal);
+      setSaveState('✓ Đã cập nhật', false);
+      await loadData();
+      return;
+    }
+
+    const { error } = await db
+      .from('tien_ban_ngay')
+      .upsert([{ ngay_giao_dich: dateVal, tien_ban_ngay: val }], { onConflict: 'ngay_giao_dich' });
+
+    if (error) {
+      setSaveState('⚠ Lỗi lưu tiền bán: ' + error.message, false);
+      return;
+    }
+
+    if (normalizeDisplay && parsed.hasMultiple) {
+      tienBanNgayInput.value = String(val);
+      updateTienBanPreview();
+    }
+
+    setSaveState('✓ Đã tự động lưu lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
+    await loadData();
+  }
+
+  tienBanNgayInput.addEventListener('input', () => {
+    updateTienBanPreview();
+    clearTimeout(banTimer);
+    banTimer = setTimeout(() => saveDailySaleAuto(false), 450);
+  });
+  tienBanNgayInput.addEventListener('change', () => {
+    clearTimeout(banTimer);
+    saveDailySaleAuto(true);
+  });
+  tienBanNgayInput.addEventListener('blur', () => {
+    clearTimeout(banTimer);
+    saveDailySaleAuto(true);
+  });
+
+  setInterval(() => {
+    const latest = getNowRealtimeDate();
+    if (latest.dateStr !== currentRealtimeDate) {
+      const prevToday = currentRealtimeDate;
+      currentRealtimeDate = latest.dateStr;
+      if (ngayInput.value === prevToday) {
+        ngayInput.value = latest.dateStr;
+        monthFilter.value = latest.monthStr;
+        calcMonthTriggered = false;
+        syncCalcButtonUI();
+        initDefaultRows(DEFAULT_MIN_ROWS);
+        loadData();
+      }
+    }
+  }, 15000);
+
+  async function updateCell(id, field, rawValue, currentKg, currentPrice) {
+    let payload = {};
+    if (field === 'so_luong_kg' || field === 'gia_ban') {
+      const numVal = rawValue === '' ? 0 : Number(rawValue);
+      payload[field] = numVal;
+      const nextKg = field === 'so_luong_kg' ? numVal : Number(currentKg || 0);
+      const nextPrice = field === 'gia_ban' ? numVal : Number(currentPrice || 0);
+      payload.tien_nhap = Number((nextKg * nextPrice).toFixed(3));
+    } else if (field === 'tien_nhap') {
+      payload[field] = rawValue === '' ? 0 : Number(rawValue);
+    } else {
+      payload[field] = rawValue.trim();
+    }
+
+    setSaveState('⏳ Đang cập nhật...', true);
+    const { error } = await db.from('chi_tiet_ban_ngay').update(payload).eq('id', id);
+    if (error) {
+      setSaveState('⚠ Lỗi cập nhật: ' + error.message, false);
+      return;
+    }
+    setSaveState('✓ Đã tự động lưu lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
+    await loadData();
+  }
+
+  async function loadData() {
+    if (isReloadingFromServer) return;
+    isReloadingFromServer = true;
+
+    try {
+      const selectedDate = ngayInput.value;
+      document.getElementById('selectedDateText').textContent = formatDateVN(selectedDate);
+
+      const [year, month] = monthFilter.value.split('-');
+      const monthLabel = formatMonthVN(monthFilter.value);
+      const startDate = `${year}-${month}-01`;
+      const lastDay = new Date(year, month, 0).getDate();
+      const endDate = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
+      const showMonthAmount = isEndOfMonthReached(monthFilter.value) || calcMonthTriggered;
+
+      document.getElementById('thTongThang').textContent = `Tổng tháng (${monthLabel})`;
+      document.getElementById('footMonthLabel').textContent = `TỔNG CỘNG THÁNG ${monthLabel}`;
+      document.getElementById('monthCardLabel').textContent = `Tổng Tháng ${monthLabel} (Tiền bán − Nhập)`;
+
+      const [detailRes, saleRes] = await Promise.all([
+        db.from('chi_tiet_ban_ngay')
+          .select('*')
+          .gte('ngay_giao_dich', startDate)
+          .lte('ngay_giao_dich', endDate)
+          .order('ngay_giao_dich', { ascending: false })
+          .order('id', { ascending: false }),
+        db.from('tien_ban_ngay')
+          .select('*')
+          .gte('ngay_giao_dich', startDate)
+          .lte('ngay_giao_dich', endDate)
+      ]);
+
+      if (detailRes.error || saleRes.error) {
+        console.error('Lỗi tải dữ liệu:', detailRes.error?.message || saleRes.error?.message);
+        return;
+      }
+
+      const details = detailRes.data || [];
+      const saleMap = {};
+      (saleRes.data || []).forEach(s => {
+        saleMap[s.ngay_giao_dich] = Number(s.tien_ban_ngay || 0);
+      });
+
+      if (document.activeElement !== tienBanNgayInput) {
+        tienBanNgayInput.value = saleMap[selectedDate] !== undefined ? String(saleMap[selectedDate]) : '';
+        updateTienBanPreview();
+      }
+
+      const tbody = document.getElementById('dataBody');
+      tbody.innerHTML = '';
+
+      let monthKg = 0, monthTienNhap = 0, monthTienBan = 0, monthTongNet = 0;
+      let dayKg = 0, dayTienNhap = 0;
+      const dayTienBan = Number(saleMap[selectedDate] || 0);
+
+      const allDatesSet = new Set([
+        ...details.map(d => d.ngay_giao_dich),
+        ...Object.keys(saleMap)
+      ]);
+      const sortedDates = Array.from(allDatesSet).sort((a, b) => b.localeCompare(a));
+
+      const groupedByDate = {};
+      details.forEach(row => {
+        const kg = Number(row.so_luong_kg || 0);
+        const gb = Number(row.gia_ban || 0);
+        const nhap = row.tien_nhap !== null && row.tien_nhap !== undefined && Number(row.tien_nhap) !== 0
+          ? Number(row.tien_nhap)
+          : Number((kg * gb).toFixed(3));
+
+        monthKg += kg;
+        monthTienNhap += nhap;
+
+        if (row.ngay_giao_dich === selectedDate) {
+          dayKg += kg;
+          dayTienNhap += nhap;
+        }
+
+        if (!groupedByDate[row.ngay_giao_dich]) groupedByDate[row.ngay_giao_dich] = [];
+        groupedByDate[row.ngay_giao_dich].push({ ...row, _nhap: nhap, _kg: kg, _gb: gb });
+      });
+
+      sortedDates.forEach(dateKey => {
+        const rows = groupedByDate[dateKey] || [];
+        const banCuaNgay = Number(saleMap[dateKey] || 0);
+        let subKg = 0, subNhap = 0;
+
+        rows.forEach(row => {
+          subKg += row._kg;
+          subNhap += row._nhap;
+        });
+
+        if (rows.length === 0 && banCuaNgay === 0) return;
+
+        const netCuaNgay = banCuaNgay - subNhap;
+        monthTienBan += banCuaNgay;
+        monthTongNet += netCuaNgay;
+
+        const topTotalTr = document.createElement('tr');
+        topTotalTr.className = 'day-header-total';
+        topTotalTr.innerHTML = `
+          <td>${formatDateVN(dateKey)}</td>
+          <td colspan="2">Tổng</td>
+          <td>${fmtKg(subKg)}</td>
+          <td></td>
+          <td class="col-import">${fmtK(subNhap)}</td>
+          <td class="col-sale">${fmtK(banCuaNgay)}</td>
+          <td class="col-net">${fmtK(netCuaNgay)}</td>
+          <td class="col-net">${showMonthAmount ? fmtK(netCuaNgay) : '-'}</td>
+          <td><button type="button" class="btn-del-day" title="Xóa toàn bộ ngày ${formatDateVN(dateKey)} và tiền bán ngày" onclick="deleteWholeDay('${dateKey}')">Xóa</button></td>
+        `;
+        tbody.appendChild(topTotalTr);
+
+        rows.forEach(row => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${formatDateVN(row.ngay_giao_dich)}</td>
+            <td>
+              <input type="text" class="cell-edit wide" value="${row.nguoi_ban || ''}" placeholder="-"
+                onchange="updateCell(${row.id}, 'nguoi_ban', this.value)" />
+            </td>
+            <td>
+              <input type="text" class="cell-edit wide" value="${row.nguyen_lieu || ''}" placeholder="-"
+                onchange="updateCell(${row.id}, 'nguyen_lieu', this.value)" />
+            </td>
+            <td>
+              <input type="number" step="any" class="cell-edit" value="${row._kg}"
+                onchange="updateCell(${row.id}, 'so_luong_kg', this.value, ${row._kg}, ${row._gb})" />
+            </td>
+            <td class="col-sale">
+              <input type="number" step="any" class="cell-edit" value="${row._gb}"
+                onchange="updateCell(${row.id}, 'gia_ban', this.value, ${row._kg}, ${row._gb})" />
+            </td>
+            <td class="col-import">
+              <input type="number" step="any" class="cell-edit" value="${row._nhap}"
+                onchange="updateCell(${row.id}, 'tien_nhap', this.value)" />
+            </td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td><button type="button" class="btn-del" title="Xóa dòng này (giữ tiền bán ngày)" onclick="deleteRow(${row.id})">Xóa</button></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      });
+
+      const dayTongNet = dayTienBan - dayTienNhap;
+
+      document.getElementById('dayKg').textContent = fmtKg(dayKg);
+      document.getElementById('dayTienBan').textContent = fmtK(dayTienBan) + ' VNĐ';
+      document.getElementById('dayTienBanFull').textContent = fmtFull(dayTienBan);
+      document.getElementById('dayTienNhap').textContent = fmtK(dayTienNhap) + ' VNĐ';
+      document.getElementById('dayTienNhapFull').textContent = fmtFull(dayTienNhap);
+      document.getElementById('dayTongNet').textContent = fmtK(dayTongNet) + ' VNĐ';
+      document.getElementById('dayTongNetFull').textContent = fmtFull(dayTongNet);
+
+      const monthTongNetEl = document.getElementById('monthTongNet');
+      const monthTongNetFullEl = document.getElementById('monthTongNetFull');
+      const footTongThangEl = document.getElementById('footTongThang');
+
+      if (showMonthAmount) {
+        monthTongNetEl.textContent = fmtK(monthTongNet) + ' VNĐ';
+        monthTongNetFullEl.textContent = fmtFull(monthTongNet);
+        footTongThangEl.textContent = fmtK(monthTongNet);
+      } else {
+        monthTongNetEl.textContent = '-';
+        monthTongNetFullEl.textContent = 'Cuối tháng mới hiện hoặc bấm "Tính tổng tháng"';
+        footTongThangEl.textContent = '-';
+      }
+
+      document.getElementById('footKg').textContent = fmtKg(monthKg);
+      document.getElementById('footTienNhap').textContent = fmtK(monthTienNhap);
+      document.getElementById('footTienBan').textContent = fmtK(monthTienBan);
+      document.getElementById('footTongNet').textContent = fmtK(monthTongNet);
+    } finally {
+      isReloadingFromServer = false;
+    }
+  }
+
+  async function deleteRow(id) {
+    if (!confirm('Xóa dòng này? (Tiền bán ngày vẫn giữ nguyên)')) return;
+    setSaveState('⏳ Đang xóa dòng...', true);
+    await db.from('chi_tiet_ban_ngay').delete().eq('id', id);
+    clearDraftRowIfMatchesId(id);
+    setSaveState('✓ Đã xóa dòng (giữ nguyên tiền bán ngày)', false);
+    await loadData();
+  }
+
+  async function deleteWholeDay(dateStr) {
+    if (!confirm(`Xóa toàn bộ dữ liệu và tiền bán của ngày ${formatDateVN(dateStr)}?`)) return;
+    setSaveState('⏳ Đang xóa cả ngày...', true);
+
+    const { data: dayRows } = await db
+      .from('chi_tiet_ban_ngay')
+      .select('id')
+      .eq('ngay_giao_dich', dateStr);
+
+    await Promise.all([
+      db.from('chi_tiet_ban_ngay').delete().eq('ngay_giao_dich', dateStr),
+      db.from('tien_ban_ngay').delete().eq('ngay_giao_dich', dateStr)
+    ]);
+
+    (dayRows || []).forEach(r => clearDraftRowIfMatchesId(r.id));
+    if (ngayInput.value === dateStr) {
+      tienBanNgayInput.value = '';
+      updateTienBanPreview();
+    }
+
+    setSaveState('✓ Đã xóa toàn bộ dữ liệu và tiền bán ngày', false);
+    await loadData();
+  }
+
+  function initRealtime() {
+    const badge = document.getElementById('syncStatus');
+    const syncText = document.getElementById('syncText');
+
+    db.channel('realtime-nhap-ban-ngay')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chi_tiet_ban_ngay' }, loadData)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tien_ban_ngay' }, loadData)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          badge.classList.remove('offline');
+          syncText.textContent = 'Đang đồng bộ trực tiếp';
+        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+          badge.classList.add('offline');
+          syncText.textContent = 'Mất kết nối đồng bộ';
+        }
+      });
+  }
+
+  ngayInput.addEventListener('change', () => {
+    if (!ngayInput.value) return;
+    monthFilter.value = ngayInput.value.slice(0, 7);
+    calcMonthTriggered = false;
+    syncCalcButtonUI();
+    initDefaultRows(DEFAULT_MIN_ROWS);
+    loadData();
+  });
+  monthFilter.addEventListener('change', () => {
+    calcMonthTriggered = false;
+    syncCalcButtonUI();
+    loadData();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      const latest = getNowRealtimeDate();
+      if (latest.dateStr !== currentRealtimeDate) {
+        const prevToday = currentRealtimeDate;
+        currentRealtimeDate = latest.dateStr;
+        if (ngayInput.value === prevToday) {
+          ngayInput.value = latest.dateStr;
+          monthFilter.value = latest.monthStr;
+          calcMonthTriggered = false;
+          syncCalcButtonUI();
+          initDefaultRows(DEFAULT_MIN_ROWS);
+        }
+      }
+      loadData();
+    }
+  });
+
+  loadData();
+  initRealtime();
+</script>
+</body>
+</html>
