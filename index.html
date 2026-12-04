@@ -283,6 +283,10 @@
       border: none;
       cursor: pointer;
     }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
     .btn-add-row {
       background: #e0f2fe;
       color: #0369a1;
@@ -313,6 +317,60 @@
       background: rgba(255, 255, 255, 0.85);
       padding: 4px 10px;
       border-radius: 6px;
+    }
+
+    .ocr-upload-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      border: 2px dashed #60a5fa;
+      background: rgba(239, 246, 255, 0.88);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .ocr-upload-controls {
+      flex: 1;
+      min-width: 240px;
+    }
+    .ocr-status {
+      font-size: 13px;
+      font-weight: 600;
+      color: #1e3a8a;
+      margin-top: 6px;
+    }
+    .ocr-preview-area {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .ocr-preview-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .ocr-preview-img {
+      max-width: 120px;
+      max-height: 90px;
+      border-radius: 8px;
+      object-fit: contain;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+    }
+    .btn-clear-images {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .btn-clear-images:hover:not(:disabled) {
+      background: #fecaca;
     }
 
     .filter-bar {
@@ -390,7 +448,6 @@
     }
     .btn-del-day:hover { background: #fca5a5; }
 
-    /* Bảng ghi chú */
     .note-header {
       display: flex;
       justify-content: space-between;
@@ -440,6 +497,36 @@
       border: 1px solid #d1d5db;
       border-radius: 5px;
       background: rgba(255, 255, 255, 0.96);
+    }
+
+    .food-count-table th, .food-count-table td {
+      white-space: normal;
+    }
+    .food-count-table th:nth-child(1), .food-count-table td:nth-child(1),
+    .food-count-table th:nth-child(2), .food-count-table td:nth-child(2),
+    .food-count-table th:nth-child(3), .food-count-table td:nth-child(3) {
+      text-align: left;
+    }
+    .food-count-table td:nth-child(2) {
+      font-weight: 700;
+      color: #1e3a8a;
+    }
+    .food-count-table th:nth-child(4), .food-count-table td:nth-child(4),
+    .food-count-table th:nth-child(5), .food-count-table td:nth-child(5),
+    .food-count-table th:nth-child(6), .food-count-table td:nth-child(6) {
+      text-align: center;
+      white-space: nowrap;
+      font-weight: 800;
+      color: var(--primary);
+      width: 90px;
+    }
+    .food-count-table tfoot td {
+      text-align: center;
+      color: var(--primary);
+    }
+    .food-count-table tfoot td:first-child {
+      text-align: left;
+      color: var(--text);
     }
   </style>
 </head>
@@ -506,6 +593,25 @@
     </div>
   </div>
 
+  <!-- Tải nhiều ảnh lên là tự lọc chữ viết tay và điền thẳng xuống Bảng Ghi Chú -->
+  <div class="card">
+    <div class="ocr-upload-box">
+      <div class="ocr-upload-controls">
+        <label for="handwritingImageInput" style="cursor:pointer; font-size:13.5px; color:#1e3a8a;">
+          Tải ảnh chữ viết tay (hoặc dán nhiều ảnh Ctrl+V) — tự lọc, khử trùng và cộng thêm món theo tên vào Bảng Ghi Chú
+        </label>
+        <input type="file" id="handwritingImageInput" accept="image/*" multiple onchange="handleImageFiles(this.files)" />
+        <div id="ocrStatus" class="ocr-status">Chọn ảnh (hoặc dán ảnh) để đọc chữ viết tay và thêm xuống Bảng Ghi Chú.</div>
+      </div>
+      <div class="ocr-preview-area">
+        <div id="handwritingPreviewList" class="ocr-preview-list"></div>
+        <button type="button" id="btnClearImages" class="btn-clear-images" onclick="clearUploadedImages()" disabled>
+          Xóa ảnh
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Form nhập tự động lưu -->
   <div id="entryCardAnchor" class="card">
     <div class="entry-top-bar">
@@ -521,7 +627,7 @@
         </div>
       </div>
       <div style="font-size: 12.5px; color: #4b5563;">
-        * <strong>Tiền nhập = Số × Giá</strong>; <strong>Tổng nguyên ngày = Tiền bán − Nhập</strong>. Bỏ trống cột nào thì cột khác vẫn tính bình thường.
+        * <strong>Tiền nhập = Số × Giá</strong>; <strong>Tổng nguyên ngày = Tiền bán − Nhập</strong>. Kể cả mất Wi-Fi vẫn nhập & sửa bình thường.
       </div>
     </div>
 
@@ -532,7 +638,7 @@
 
     <div class="btn-group">
       <button type="button" class="btn-add-row" onclick="addEntryRow()">+ Thêm hàng</button>
-      <span class="auto-save-note" id="autoSaveStatus">✓ Nhập tới đâu tự lưu lên Supabase tới đó</span>
+      <span class="auto-save-note" id="autoSaveStatus">✓ Nhập tới đâu tự lưu (hỗ trợ cả khi mất Wi-Fi)</span>
     </div>
   </div>
 
@@ -572,15 +678,15 @@
     </table>
   </div>
 
-  <!-- Bảng ghi chú -->
-  <div class="card">
+  <!-- Bảng 1: Bảng ghi chú -->
+  <div id="noteCardAnchor" class="card">
     <div class="note-header">
       <h3 style="margin:0;">Bảng Ghi Chú</h3>
       <span style="font-size:12.5px; color:#4b5563;" id="noteCountText">0 ghi chú</span>
     </div>
 
     <div class="note-add-form">
-      <input type="text" id="newNoteInput" class="note-input" placeholder="Nhập ghi chú (VD: Nợ tiền bao đường, dặn giao sớm...)" onkeydown="if(event.key==='Enter') addNoteItem()" />
+      <input type="text" id="newNoteInput" class="note-input" placeholder="Nhập ghi chú (VD: Lan: 2 cháo 1 mì, Lợi 1 Cháo...)" onkeydown="if(event.key==='Enter') addNoteItem()" />
       <button type="button" class="btn-add-note" onclick="addNoteItem()">+ Thêm ghi chú</button>
     </div>
 
@@ -597,6 +703,38 @@
       </table>
     </div>
   </div>
+
+  <!-- Bảng 2: Lọc từ bảng ghi chú & cộng dồn Cháo / Bún / Mì -->
+  <div id="foodCountCardAnchor" class="card">
+    <div class="note-header">
+      <h3 style="margin:0;">Bảng Lọc & Tổng Món Từ Ghi Chú: Cháo / Bún / Mì</h3>
+      <span style="font-size:12.5px; color:#1e3a8a; font-weight:700;" id="foodCountSummary">Cháo: 0 | Bún: 0 | Mì: 0</span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="food-count-table">
+        <thead>
+          <tr>
+            <th style="width: 115px;">Ngày</th>
+            <th style="width: 145px;">Tên</th>
+            <th>Nội dung từ Bảng Ghi Chú</th>
+            <th>Cháo</th>
+            <th>Bún</th>
+            <th>Mì</th>
+          </tr>
+        </thead>
+        <tbody id="foodFilteredBody"></tbody>
+        <tfoot>
+          <tr>
+            <td colspan="3">TỔNG CỘNG</td>
+            <td id="footChaoTotal">0</td>
+            <td id="footBunTotal">0</td>
+            <td id="footMiTotal">0</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -604,8 +742,16 @@
   const SUPABASE_ANON_KEY = 'sb_publishable_qDggh-mFtijKphNs5bpnOA_1vZ6CWYG';
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+  // DÁN GEMINI API KEY CỦA BẠN VÀO DÒNG DƯỚI ĐÂY:
+  const GEMINI_API_KEY = 'AQ.Ab8RN6IZaoFRsNKniZYDiPB6zkRCTCGbx6nrJed50byaJ8uzqQ';
+  const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
   const DEFAULT_MIN_ROWS = 5;
+  const LOCAL_DETAILS_KEY = 'so_nhap_ban_ngay_details_v1';
+  const LOCAL_SALES_KEY = 'so_nhap_ban_ngay_sales_v1';
   const LOCAL_NOTES_KEY = 'so_nhap_ban_ngay_notes_v1';
+  const LOCAL_QUEUE_KEY = 'so_nhap_ban_ngay_queue_v1';
+
   const fmtK = (n) => Number(n || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' K';
   const fmtKg = (n) => Number(n || 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) + ' kg';
   const fmtFull = (n) => '= ' + Math.round(Number(n || 0) * 1000).toLocaleString('vi-VN') + ' ₫';
@@ -619,6 +765,551 @@
   let landscapeLocked = false;
   let toastTimer = null;
   let notesTableMissingOnServer = false;
+  let isReloading = false;
+  let isFlushingQueue = false;
+  let calcMonthTriggered = false;
+  let isOcrProcessing = false;
+  let hasUploadedImages = false;
+
+  function syncClearImagesButtonState() {
+    const btnClear = document.getElementById('btnClearImages');
+    if (!btnClear) return;
+    btnClear.disabled = isOcrProcessing || !hasUploadedImages;
+  }
+
+  function clearUploadedImages() {
+    if (isOcrProcessing) return;
+    const previewList = document.getElementById('handwritingPreviewList');
+    const fileInput = document.getElementById('handwritingImageInput');
+    const statusEl = document.getElementById('ocrStatus');
+    if (previewList) previewList.innerHTML = '';
+    if (fileInput) fileInput.value = '';
+    hasUploadedImages = false;
+    syncClearImagesButtonState();
+    if (statusEl) {
+      statusEl.textContent = 'Đã xóa ảnh — bạn có thể chọn hoặc dán ảnh khác.';
+    }
+  }
+
+  function readLocalJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function writeLocalJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  }
+
+  function getLocalDetails() {
+    const arr = readLocalJson(LOCAL_DETAILS_KEY, []);
+    return Array.isArray(arr) ? arr : [];
+  }
+  function setLocalDetails(list) {
+    writeLocalJson(LOCAL_DETAILS_KEY, list);
+  }
+
+  function getLocalSales() {
+    const obj = readLocalJson(LOCAL_SALES_KEY, {});
+    return obj && typeof obj === 'object' ? obj : {};
+  }
+  function setLocalSales(obj) {
+    writeLocalJson(LOCAL_SALES_KEY, obj);
+  }
+
+  function getLocalNotes() {
+    const arr = readLocalJson(LOCAL_NOTES_KEY, []);
+    return Array.isArray(arr) ? arr : [];
+  }
+  function setLocalNotes(list) {
+    writeLocalJson(LOCAL_NOTES_KEY, list);
+  }
+
+  function getSyncQueue() {
+    const arr = readLocalJson(LOCAL_QUEUE_KEY, []);
+    return Array.isArray(arr) ? arr : [];
+  }
+  function setSyncQueue(list) {
+    writeLocalJson(LOCAL_QUEUE_KEY, list);
+  }
+
+  function enqueueSyncAction(action) {
+    const queue = getSyncQueue();
+    queue.push({
+      ...action,
+      queuedAt: Date.now()
+    });
+    setSyncQueue(queue);
+  }
+
+  function isOnlineNow() {
+    return typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  }
+
+  // Giữ nguyên dấu tiếng Việt (sắc, huyền, hỏi, ngã, nặng) cho hiển thị;
+  // chỉ dùng key thường NFC khi gom nhóm / đối chiếu trùng lặp.
+  function keepExactDiacritics(str) {
+    return String(str || '').normalize('NFC').trim();
+  }
+
+  function normalizeExactKey(str) {
+    return keepExactDiacritics(str)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+      .replace(/\s+/g, ' ');
+  }
+
+  function hasPlusOrThemMarker(rawText) {
+    const text = keepExactDiacritics(rawText);
+    if (!text) return false;
+    if (/^\s*(?:\+|＋)/.test(text)) return true;
+    if (/(?:\+|＋)\s*$/.test(text)) return true;
+    if (/(?:^|\s)thêm(?:\s|$|[.,!?;:])/iu.test(text)) return true;
+    return false;
+  }
+
+  function stripPlusOrThemMarker(rawText) {
+    return keepExactDiacritics(rawText)
+      .replace(/^(?:\s*(?:\+|＋)\s*)+/gu, '')
+      .replace(/(?:\s*(?:\+|＋)\s*)+$/gu, '')
+      .replace(/(?:\s+thêm)+$/iu, '')
+      .replace(/^thêm\s+/iu, '')
+      .trim();
+  }
+
+  function isStruckOrMarkedX(rawText) {
+    const text = keepExactDiacritics(rawText);
+    if (!text) return true;
+
+    if (/[~̶̵̷]+/.test(text)) return true;
+    if (/\bx\s*$/iu.test(text)) return true;
+    if (/^\s*x\b/iu.test(text)) return true;
+
+    return false;
+  }
+
+  function isFoodOrQtyStopWord(token) {
+    const t = keepExactDiacritics(token).toLowerCase();
+    return /^(cháo|chao|bún|bun|mì|mi|thêm|them|không|khong|ko|k|ít|it|nhiều|nhieu|cay|tô|to|ly|phần|phan|\d+(?:[.,]\d+)?)$/u.test(t);
+  }
+
+  function splitPersonNameAndContent(rawText) {
+    const text = keepExactDiacritics(rawText);
+    const foodWordRegex = /^(cháo|chao|bún|bun|mì|mi)$/iu;
+
+    const sepMatch = text.match(/^([^:–—-]+?)\s*[:–—-]+\s*(.+)$/u);
+    if (sepMatch) {
+      const candidateName = sepMatch[1].trim();
+      const restContent = sepMatch[2].trim();
+      const words = candidateName.split(/\s+/).filter(Boolean);
+      if (words.length >= 1 && words.length <= 4 && !/^\d/.test(candidateName) && !foodWordRegex.test(candidateName)) {
+        return { personName: candidateName, contentText: restContent };
+      }
+    }
+
+    const titleMatch = text.match(/^((?:anh|chị|chi|cô|co|chú|chu|bác|bac|em|bé|be)\s+[A-Za-zÀ-ỹĐđ]+(?:\s+[A-Za-zÀ-ỹĐđ]+)?)\s+(.+)$/iu);
+    if (titleMatch && !isFoodOrQtyStopWord(titleMatch[1].split(/\s+/).slice(-1)[0])) {
+      return { personName: titleMatch[1].trim(), contentText: titleMatch[2].trim() };
+    }
+
+    const hasFoodInLine = /(?:cháo|chao|bún|bun|mì|mi)/iu.test(text);
+    if (hasFoodInLine && !/^\d/.test(text)) {
+      const tokens = text.split(/\s+/).filter(Boolean);
+      const nameTokens = [];
+      for (let i = 0; i < tokens.length && i < 3; i++) {
+        const cleanTok = tokens[i].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+        if (!cleanTok) break;
+        if (/^\d+(?:[.,]\d+)?$/.test(cleanTok)) break;
+        if (isFoodOrQtyStopWord(cleanTok)) break;
+        nameTokens.push(cleanTok);
+      }
+      if (nameTokens.length >= 1 && nameTokens.length <= 3) {
+        const personName = nameTokens.join(' ');
+        const restContent = tokens.slice(nameTokens.length).join(' ').trim();
+        return {
+          personName,
+          contentText: restContent || text
+        };
+      }
+    }
+
+    return { personName: '-', contentText: text };
+  }
+
+  function extractFoodQtyInText(text, foodPatterns) {
+    const normalized = keepExactDiacritics(text).toLowerCase();
+    const combinedRegex = new RegExp(`(${foodPatterns.join('|')})`, 'giu');
+    if (!combinedRegex.test(normalized)) return 0;
+
+    const tokens = normalized
+      .split(/[^a-zàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ0-9]+/u)
+      .filter(Boolean);
+    const isFoodToken = (tok) => foodPatterns.some(p => new RegExp(`^${p}$`, 'u').test(tok));
+
+    let exactFoodQty = 0;
+    for (let i = 0; i < tokens.length; i++) {
+      if (!isFoodToken(tokens[i])) continue;
+
+      const prevTok = i > 0 ? tokens[i - 1] : '';
+      const nextTok = i < tokens.length - 1 ? tokens[i + 1] : '';
+      const prevIsNum = /^\d+(?:[.,]\d+)?$/.test(prevTok);
+      const nextIsNum = /^\d+(?:[.,]\d+)?$/.test(nextTok);
+
+      if (prevIsNum) {
+        exactFoodQty += Number(prevTok.replace(',', '.'));
+      } else if (nextIsNum) {
+        exactFoodQty += Number(nextTok.replace(',', '.'));
+      } else {
+        exactFoodQty += 1;
+      }
+    }
+
+    return exactFoodQty > 0 ? exactFoodQty : 1;
+  }
+
+  function syncFoodTableFromNotes(notes) {
+    const tbody = document.getElementById('foodFilteredBody');
+    tbody.innerHTML = '';
+
+    let chaoTotal = 0;
+    let bunTotal = 0;
+    let miTotal = 0;
+
+    const personMap = new Map();
+    const anonymousRows = [];
+    const seenAnonymousKeys = new Set();
+
+    (notes || []).forEach(item => {
+      const rawText = keepExactDiacritics(item?.noi_dung || '');
+      if (!rawText) return;
+      if (isStruckOrMarkedX(rawText)) return;
+
+      const hasAddMarker = hasPlusOrThemMarker(rawText);
+      const cleanRawText = stripPlusOrThemMarker(rawText);
+      if (!cleanRawText) return;
+
+      const { personName, contentText } = splitPersonNameAndContent(cleanRawText);
+      if (/\bx\b/iu.test(personName)) return;
+
+      const chaoQty = extractFoodQtyInText(cleanRawText, ['cháo', 'chao']);
+      const bunQty = extractFoodQtyInText(cleanRawText, ['bún', 'bun']);
+      const miQty = extractFoodQtyInText(cleanRawText, ['mì', 'mi']);
+
+      if (chaoQty === 0 && bunQty === 0 && miQty === 0) return;
+
+      const normPersonKey = normalizeExactKey(personName);
+      const hasNamedPerson = Boolean(normPersonKey && normPersonKey !== '-');
+      // Giữ nguyên dấu sắc, huyền, hỏi, ngã, nặng của phần nội dung gốc
+      const displayPart = keepExactDiacritics(contentText || cleanRawText);
+      const normPartKey = normalizeExactKey(displayPart);
+
+      if (hasNamedPerson) {
+        const groupKey = `${item.ngay_giao_dich}||${normPersonKey}`;
+        if (!personMap.has(groupKey)) {
+          personMap.set(groupKey, {
+            ngay_giao_dich: item.ngay_giao_dich,
+            personName: keepExactDiacritics(personName),
+            chaoQty: 0,
+            bunQty: 0,
+            miQty: 0,
+            parts: [],
+            seenExactSignatures: new Set()
+          });
+        }
+
+        const entry = personMap.get(groupKey);
+        const exactSig = `${normPartKey}||${chaoQty}-${bunQty}-${miQty}`;
+
+        if (entry.seenExactSignatures.has(exactSig) && !hasAddMarker) {
+          return;
+        }
+
+        entry.seenExactSignatures.add(exactSig);
+        entry.chaoQty += chaoQty;
+        entry.bunQty += bunQty;
+        entry.miQty += miQty;
+
+        if (displayPart) {
+          entry.parts.push(displayPart);
+        }
+      } else {
+        const anonKey = `${item.ngay_giao_dich}||${normalizeExactKey(cleanRawText)}||${chaoQty}-${bunQty}-${miQty}`;
+        if (seenAnonymousKeys.has(anonKey) && !hasAddMarker) return;
+        seenAnonymousKeys.add(anonKey);
+
+        anonymousRows.push({
+          ngay_giao_dich: item.ngay_giao_dich,
+          personName: '-',
+          noi_dung: displayPart,
+          chaoQty,
+          bunQty,
+          miQty
+        });
+      }
+    });
+
+    const matchedRows = [
+      ...Array.from(personMap.values()).map(p => ({
+        ngay_giao_dich: p.ngay_giao_dich,
+        personName: p.personName,
+        noi_dung: p.parts.join(' + '),
+        chaoQty: p.chaoQty,
+        bunQty: p.bunQty,
+        miQty: p.miQty
+      })),
+      ...anonymousRows
+    ];
+
+    matchedRows.forEach(r => {
+      chaoTotal += r.chaoQty;
+      bunTotal += r.bunQty;
+      miTotal += r.miQty;
+    });
+
+    if (matchedRows.length === 0) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td colspan="6" style="text-align:center; color:#6b7280;">Chưa lọc được dòng nào có Cháo / Bún / Mì từ Bảng Ghi Chú.</td>`;
+      tbody.appendChild(tr);
+    } else {
+      matchedRows.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><span class="date-clickable" onclick="jumpToDate('${r.ngay_giao_dich}')">${formatDateVN(r.ngay_giao_dich)}</span></td>
+          <td>${r.personName}</td>
+          <td>${r.noi_dung}</td>
+          <td>${r.chaoQty > 0 ? r.chaoQty : '-'}</td>
+          <td>${r.bunQty > 0 ? r.bunQty : '-'}</td>
+          <td>${r.miQty > 0 ? r.miQty : '-'}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById('foodCountSummary').textContent = `Cháo: ${chaoTotal} | Bún: ${bunTotal} | Mì: ${miTotal}`;
+    document.getElementById('footChaoTotal').textContent = String(chaoTotal);
+    document.getElementById('footBunTotal').textContent = String(bunTotal);
+    document.getElementById('footMiTotal').textContent = String(miTotal);
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => resolve(String(e.target?.result || ''));
+      reader.onerror = (err) => reject(err);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleImageFiles(fileList) {
+    if (isOcrProcessing) return;
+    const files = Array.from(fileList || []).filter(f => f && f.type && f.type.startsWith('image/'));
+    if (files.length === 0) return;
+
+    const previewList = document.getElementById('handwritingPreviewList');
+    previewList.innerHTML = '';
+    hasUploadedImages = true;
+    syncClearImagesButtonState();
+
+    const preparedImages = [];
+    for (const file of files) {
+      const dataUrl = await readFileAsDataUrl(file);
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      img.className = 'ocr-preview-img';
+      img.alt = file.name || 'Ảnh chữ viết tay';
+      previewList.appendChild(img);
+
+      const commaIdx = dataUrl.indexOf(',');
+      preparedImages.push({
+        mimeType: file.type || 'image/jpeg',
+        base64: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : ''
+      });
+    }
+
+    await recognizeMultipleImagesToNotes(preparedImages);
+  }
+
+  document.addEventListener('paste', async (event) => {
+    if (isOcrProcessing) return;
+    const items = Array.from(event.clipboardData?.items || []);
+    const imageFiles = items
+      .filter(item => item.type && item.type.startsWith('image/'))
+      .map(item => item.getAsFile())
+      .filter(Boolean);
+
+    if (imageFiles.length > 0) {
+      await handleImageFiles(imageFiles);
+    }
+  });
+
+  function isExactDuplicateInDateNotes(dateVal, content) {
+    const cleanContent = keepExactDiacritics(content);
+    const targetNorm = normalizeExactKey(cleanContent);
+    if (!targetNorm) return true;
+
+    return getLocalNotes().some(n => {
+      if (n.ngay_giao_dich !== dateVal) return false;
+      return normalizeExactKey(n.noi_dung) === targetNorm;
+    });
+  }
+
+  async function saveTextToNotes(content) {
+    const text = keepExactDiacritics(content);
+    if (!text) return false;
+
+    const dateVal = ngayInput.value;
+    if (isExactDuplicateInDateNotes(dateVal, text)) {
+      return false;
+    }
+
+    const localId = 'local_note_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    const localList = getLocalNotes();
+    localList.push({ id: localId, ngay_giao_dich: dateVal, noi_dung: text });
+    setLocalNotes(localList);
+
+    if (!isOnlineNow()) {
+      enqueueSyncAction({ type: 'insert_note', localId, ngay_giao_dich: dateVal, noi_dung: text });
+      return true;
+    }
+
+    if (!notesTableMissingOnServer) {
+      const { data, error } = await db
+        .from('ghi_chu_ngay')
+        .insert([{ ngay_giao_dich: dateVal, noi_dung: text }])
+        .select('id')
+        .single();
+      if (!error) {
+        if (data?.id) {
+          const updated = getLocalNotes().map(n => n.id === localId ? { ...n, id: data.id } : n);
+          setLocalNotes(updated);
+        }
+        return true;
+      }
+      notesTableMissingOnServer = true;
+    }
+    return true;
+  }
+
+  async function recognizeSingleImage(imgObj) {
+    const prompt = `Bạn là chuyên gia đọc chữ viết tay tiếng Việt và con số trên sổ ghi chép, kể cả chữ viết tay xấu, nguệch ngoạc, viết tắt hoặc số viết liền.
+Hãy đọc chính xác từng dòng chữ và số viết tay còn hiệu lực trong ảnh, đặc biệt chú ý ĐÚNG TỪNG DẤU TIẾNG VIỆT (dấu sắc ´, dấu huyền \`, dấu hỏi ˀ, dấu ngã ˜, dấu nặng ., và các chữ ă, â, đ, ê, ô, ơ, ư) cho từng tên người và từng món ăn.
+QUAN TRỌNG:
+- Không tự ý đổi dấu hoặc bỏ dấu của tên người trong ảnh.
+- Nếu dòng nào bị gạch ngang / gạch xóa / gạch bỏ thì BỎ QUA hoàn toàn.
+- Nếu dòng nào có chữ x hoặc X ở cuối dòng hoặc ngay cạnh tên người thì BỎ QUA hoàn toàn.
+Trả về mảng JSON các dòng nội dung hợp lệ:
+["dòng 1", "dòng 2"]`;
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY.trim())}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              {
+                inline_data: {
+                  mime_type: imgObj.mimeType,
+                  data: imgObj.base64
+                }
+              }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: 'application/json'
+          }
+        })
+      }
+    );
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`HTTP ${response.status}: ${errText.slice(0, 160)}`);
+    }
+
+    const resultJson = await response.json();
+    const rawText = resultJson?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+    const cleanedJson = rawText.replace(/```json|```/gi, '').trim();
+    const parsed = JSON.parse(cleanedJson);
+
+    const rawList = Array.isArray(parsed)
+      ? parsed.map(item => (typeof item === 'string' ? item : JSON.stringify(item)))
+      : [String(parsed || '')];
+
+    const seenInImage = new Set();
+    const cleanLines = [];
+    for (const item of rawList) {
+      const s = keepExactDiacritics(item);
+      if (!s || isStruckOrMarkedX(s)) continue;
+
+      const key = normalizeExactKey(s);
+      if (!key || seenInImage.has(key)) continue;
+      seenInImage.add(key);
+      cleanLines.push(s);
+    }
+    return cleanLines;
+  }
+
+  async function recognizeMultipleImagesToNotes(images) {
+    const statusEl = document.getElementById('ocrStatus');
+    const validImages = (images || []).filter(i => i.base64);
+    if (validImages.length === 0) return;
+
+    if (!isOnlineNow()) {
+      statusEl.textContent = '⚠ Đang mất Wi-Fi: nhận dạng ảnh qua Gemini cần có mạng, nhưng bạn vẫn nhập & sửa ghi chú bình thường.';
+      return;
+    }
+
+    if (!GEMINI_API_KEY || GEMINI_API_KEY === 'DIEN_GEMINI_API_KEY_CUA_BAN_VAO_DAY') {
+      statusEl.textContent = '⚠ Bạn chưa thay GEMINI_API_KEY trong file index.html.';
+      return;
+    }
+
+    isOcrProcessing = true;
+    syncClearImagesButtonState();
+
+    let totalSavedLines = 0;
+    let totalSkippedDup = 0;
+
+    try {
+      for (let idx = 0; idx < validImages.length; idx++) {
+        statusEl.textContent = `⏳ Đang đọc & lọc ảnh ${idx + 1}/${validImages.length}...`;
+        const lines = await recognizeSingleImage(validImages[idx]);
+        for (const line of lines) {
+          const added = await saveTextToNotes(line);
+          if (added) {
+            totalSavedLines += 1;
+          } else {
+            totalSkippedDup += 1;
+          }
+        }
+      }
+
+      await loadData();
+      statusEl.textContent = `✓ Đã lọc xong ${validImages.length} ảnh: thêm ${totalSavedLines} dòng (bỏ qua ${totalSkippedDup} dòng trùng). Bây giờ có thể bấm Xóa ảnh.`;
+
+      const noteAnchor = document.getElementById('noteCardAnchor');
+      if (noteAnchor) {
+        noteAnchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    } catch (err) {
+      console.error('Lỗi nhận dạng ảnh:', err);
+      statusEl.textContent = '⚠ Lỗi nhận dạng ảnh: ' + err.message;
+    } finally {
+      isOcrProcessing = false;
+      syncClearImagesButtonState();
+    }
+  }
 
   function showRotateMessage(msg) {
     const toast = document.getElementById('rotateToast');
@@ -710,26 +1401,163 @@
   const noteBody = document.getElementById('noteBody');
   const noteCountText = document.getElementById('noteCountText');
 
-  let isReloadingFromServer = false;
-  let calcMonthTriggered = false;
+  function updateSyncBadgeVisual() {
+    const badge = document.getElementById('syncStatus');
+    const syncText = document.getElementById('syncText');
+    const pendingCount = getSyncQueue().length;
+
+    if (!isOnlineNow()) {
+      badge.classList.remove('saving');
+      badge.classList.add('offline');
+      syncText.textContent = pendingCount > 0
+        ? `Mất Wi-Fi (${pendingCount} chờ đồng bộ)`
+        : 'Đang mất Wi-Fi (lưu máy)';
+    } else if (pendingCount > 0 || isFlushingQueue) {
+      badge.classList.remove('offline');
+      badge.classList.add('saving');
+      syncText.textContent = `Đang đồng bộ (${pendingCount})...`;
+    } else {
+      badge.classList.remove('offline', 'saving');
+      syncText.textContent = 'Đang đồng bộ trực tiếp';
+    }
+  }
+
+  async function flushSyncQueue() {
+    if (isFlushingQueue || !isOnlineNow()) {
+      updateSyncBadgeVisual();
+      return;
+    }
+    const queue = getSyncQueue();
+    if (queue.length === 0) {
+      updateSyncBadgeVisual();
+      return;
+    }
+
+    isFlushingQueue = true;
+    updateSyncBadgeVisual();
+
+    const remaining = [];
+    for (let i = 0; i < queue.length; i++) {
+      const act = queue[i];
+      try {
+        if (act.type === 'upsert_detail') {
+          if (String(act.id).startsWith('local_')) {
+            const { data, error } = await db
+              .from('chi_tiet_ban_ngay')
+              .insert([act.payload])
+              .select('id')
+              .single();
+            if (error) throw error;
+            if (data?.id) {
+              const list = getLocalDetails().map(r => String(r.id) === String(act.id) ? { ...r, id: data.id } : r);
+              setLocalDetails(list);
+              entryRowsContainer.querySelectorAll('.entry-row').forEach(rowEl => {
+                if (rowEl.dataset.dbId === String(act.id)) {
+                  rowEl.dataset.dbId = String(data.id);
+                }
+              });
+              remaining.forEach(rem => {
+                if (rem.id === act.id) rem.id = data.id;
+              });
+            }
+          } else {
+            const { error } = await db
+              .from('chi_tiet_ban_ngay')
+              .update(act.payload)
+              .eq('id', act.id);
+            if (error) throw error;
+          }
+        } else if (act.type === 'delete_detail') {
+          if (!String(act.id).startsWith('local_')) {
+            const { error } = await db.from('chi_tiet_ban_ngay').delete().eq('id', act.id);
+            if (error) throw error;
+          }
+        } else if (act.type === 'upsert_sale') {
+          if (act.deleteSale) {
+            const { error } = await db.from('tien_ban_ngay').delete().eq('ngay_giao_dich', act.ngay_giao_dich);
+            if (error) throw error;
+          } else {
+            const { error } = await db
+              .from('tien_ban_ngay')
+              .upsert([{ ngay_giao_dich: act.ngay_giao_dich, tien_ban_ngay: act.tien_ban_ngay }], { onConflict: 'ngay_giao_dich' });
+            if (error) throw error;
+          }
+        } else if (act.type === 'delete_day') {
+          const { error: e1 } = await db.from('chi_tiet_ban_ngay').delete().eq('ngay_giao_dich', act.ngay_giao_dich);
+          const { error: e2 } = await db.from('tien_ban_ngay').delete().eq('ngay_giao_dich', act.ngay_giao_dich);
+          if (e1 || e2) throw (e1 || e2);
+        } else if (act.type === 'insert_note') {
+          if (!notesTableMissingOnServer) {
+            const { data, error } = await db
+              .from('ghi_chu_ngay')
+              .insert([{ ngay_giao_dich: act.ngay_giao_dich, noi_dung: act.noi_dung }])
+              .select('id')
+              .single();
+            if (error) {
+              notesTableMissingOnServer = true;
+            } else if (data?.id) {
+              const list = getLocalNotes().map(n => String(n.id) === String(act.localId) ? { ...n, id: data.id } : n);
+              setLocalNotes(list);
+            }
+          }
+        } else if (act.type === 'update_note') {
+          if (!notesTableMissingOnServer && !String(act.id).startsWith('local_')) {
+            const { error } = await db.from('ghi_chu_ngay').update({ noi_dung: act.noi_dung }).eq('id', act.id);
+            if (error) throw error;
+          }
+        } else if (act.type === 'delete_note') {
+          if (!notesTableMissingOnServer && !String(act.id).startsWith('local_')) {
+            const { error } = await db.from('ghi_chu_ngay').delete().eq('id', act.id);
+            if (error) throw error;
+          }
+        }
+      } catch (err) {
+        remaining.push(act);
+        remaining.push(...queue.slice(i + 1));
+        break;
+      }
+    }
+
+    setSyncQueue(remaining);
+    isFlushingQueue = false;
+    updateSyncBadgeVisual();
+    if (remaining.length === 0) {
+      await loadData();
+    }
+  }
 
   async function populateTopFormForDate(dateStr) {
-    const [detailRes, saleRes] = await Promise.all([
-      db.from('chi_tiet_ban_ngay')
-        .select('*')
-        .eq('ngay_giao_dich', dateStr)
-        .order('id', { ascending: true }),
-      db.from('tien_ban_ngay')
-        .select('*')
-        .eq('ngay_giao_dich', dateStr)
-        .maybeSingle()
-    ]);
+    let dayRows = [];
+    let saleVal = getLocalSales()[dateStr];
 
-    const saleVal = saleRes?.data?.tien_ban_ngay;
+    if (isOnlineNow()) {
+      const [detailRes, saleRes] = await Promise.all([
+        db.from('chi_tiet_ban_ngay')
+          .select('*')
+          .eq('ngay_giao_dich', dateStr)
+          .order('id', { ascending: true }),
+        db.from('tien_ban_ngay')
+          .select('*')
+          .eq('ngay_giao_dich', dateStr)
+          .maybeSingle()
+      ]);
+
+      if (!detailRes.error) {
+        dayRows = detailRes.data || [];
+      } else {
+        dayRows = getLocalDetails().filter(r => r.ngay_giao_dich === dateStr);
+      }
+
+      if (!saleRes.error) {
+        saleVal = saleRes?.data?.tien_ban_ngay;
+      }
+    } else {
+      dayRows = getLocalDetails().filter(r => r.ngay_giao_dich === dateStr);
+    }
+
     tienBanNgayInput.value = saleVal !== undefined && saleVal !== null ? String(Number(saleVal)) : '';
     updateTienBanPreview();
 
-    const dayRows = detailRes?.data || [];
     const totalRows = Math.max(DEFAULT_MIN_ROWS, dayRows.length + 1);
     initDefaultRows(totalRows);
 
@@ -763,25 +1591,10 @@
     }
   }
 
-  function getLocalNotes() {
-    try {
-      const raw = localStorage.getItem(LOCAL_NOTES_KEY);
-      const arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr : [];
-    } catch {
-      return [];
-    }
-  }
-
-  function setLocalNotes(list) {
-    try {
-      localStorage.setItem(LOCAL_NOTES_KEY, JSON.stringify(list));
-    } catch {}
-  }
-
   function renderNotesTable(notes) {
     noteBody.innerHTML = '';
     noteCountText.textContent = `${notes.length} ghi chú`;
+    syncFoodTableFromNotes(notes);
 
     if (notes.length === 0) {
       const tr = document.createElement('tr');
@@ -792,7 +1605,7 @@
 
     notes.forEach(item => {
       const tr = document.createElement('tr');
-      const safeText = String(item.noi_dung || '').replace(/"/g, '"');
+      const safeText = keepExactDiacritics(item.noi_dung || '').replace(/"/g, '"');
       tr.innerHTML = `
         <td><span class="date-clickable" onclick="jumpToDate('${item.ngay_giao_dich}')">${formatDateVN(item.ngay_giao_dich)}</span></td>
         <td>
@@ -808,7 +1621,7 @@
   }
 
   async function loadNotes(startDate, endDate) {
-    if (!notesTableMissingOnServer) {
+    if (isOnlineNow() && !notesTableMissingOnServer) {
       const { data, error } = await db
         .from('ghi_chu_ngay')
         .select('*')
@@ -818,7 +1631,10 @@
         .order('id', { ascending: true });
 
       if (!error) {
-        renderNotesTable(data || []);
+        const allServerNotes = data || [];
+        const localUnsynced = getLocalNotes().filter(n => String(n.id).startsWith('local_note_') && n.ngay_giao_dich >= startDate && n.ngay_giao_dich <= endDate);
+        const merged = [...allServerNotes, ...localUnsynced];
+        renderNotesTable(merged);
         return;
       }
       notesTableMissingOnServer = true;
@@ -831,18 +1647,34 @@
   }
 
   async function addNoteItem() {
-    const content = newNoteInput.value.trim();
+    const content = keepExactDiacritics(newNoteInput.value);
     if (!content) return;
 
     const dateVal = ngayInput.value;
+    if (isExactDuplicateInDateNotes(dateVal, content)) {
+      newNoteInput.value = '';
+      setSaveState('✓ Ghi chú này đã có rồi (tự bỏ qua trùng lặp)', false);
+      return;
+    }
+
+    const localId = 'local_note_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    const localList = getLocalNotes();
+    localList.push({ id: localId, ngay_giao_dich: dateVal, noi_dung: content });
+    setLocalNotes(localList);
+
+    newNoteInput.value = '';
     setSaveState('⏳ Đang lưu ghi chú...', true);
 
-    if (!notesTableMissingOnServer) {
-      const { error } = await db
+    if (isOnlineNow() && !notesTableMissingOnServer) {
+      const { data, error } = await db
         .from('ghi_chu_ngay')
-        .insert([{ ngay_giao_dich: dateVal, noi_dung: content }]);
+        .insert([{ ngay_giao_dich: dateVal, noi_dung: content }])
+        .select('id')
+        .single();
       if (!error) {
-        newNoteInput.value = '';
+        if (data?.id) {
+          setLocalNotes(getLocalNotes().map(n => n.id === localId ? { ...n, id: data.id } : n));
+        }
         setSaveState('✓ Đã lưu ghi chú lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
         await loadData();
         return;
@@ -850,27 +1682,24 @@
       notesTableMissingOnServer = true;
     }
 
-    const list = getLocalNotes();
-    list.push({
-      id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      ngay_giao_dich: dateVal,
-      noi_dung: content
-    });
-    setLocalNotes(list);
-    newNoteInput.value = '';
-    setSaveState('✓ Đã lưu ghi chú lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
+    enqueueSyncAction({ type: 'insert_note', localId, ngay_giao_dich: dateVal, noi_dung: content });
+    setSaveState('✓ Đã lưu ghi chú vào máy (tự đồng bộ khi có Wi-Fi)', false);
     await loadData();
   }
 
   async function updateNoteItem(id, rawText) {
-    const nextText = String(rawText || '').trim();
+    const nextText = keepExactDiacritics(rawText);
     if (!nextText) {
       await deleteNoteItem(id);
       return;
     }
 
+    setLocalNotes(getLocalNotes().map(item =>
+      String(item.id) === String(id) ? { ...item, noi_dung: nextText } : item
+    ));
     setSaveState('⏳ Đang cập nhật ghi chú...', true);
-    if (!notesTableMissingOnServer && !String(id).startsWith('local_')) {
+
+    if (isOnlineNow() && !notesTableMissingOnServer && !String(id).startsWith('local_')) {
       const { error } = await db
         .from('ghi_chu_ngay')
         .update({ noi_dung: nextText })
@@ -882,17 +1711,16 @@
       }
     }
 
-    const list = getLocalNotes().map(item =>
-      String(item.id) === String(id) ? { ...item, noi_dung: nextText } : item
-    );
-    setLocalNotes(list);
-    setSaveState('✓ Đã cập nhật ghi chú lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
+    enqueueSyncAction({ type: 'update_note', id, noi_dung: nextText });
+    setSaveState('✓ Đã lưu thay đổi ghi chú vào máy (tự đồng bộ khi có Wi-Fi)', false);
     await loadData();
   }
 
   async function deleteNoteItem(id) {
+    setLocalNotes(getLocalNotes().filter(item => String(item.id) !== String(id)));
     setSaveState('⏳ Đang xóa ghi chú...', true);
-    if (!notesTableMissingOnServer && !String(id).startsWith('local_')) {
+
+    if (isOnlineNow() && !notesTableMissingOnServer && !String(id).startsWith('local_')) {
       const { error } = await db
         .from('ghi_chu_ngay')
         .delete()
@@ -904,9 +1732,8 @@
       }
     }
 
-    const list = getLocalNotes().filter(item => String(item.id) !== String(id));
-    setLocalNotes(list);
-    setSaveState('✓ Đã xóa ghi chú', false);
+    enqueueSyncAction({ type: 'delete_note', id });
+    setSaveState('✓ Đã xóa ghi chú trên máy (tự đồng bộ khi có Wi-Fi)', false);
     await loadData();
   }
 
@@ -925,6 +1752,10 @@
     autoSaveStatus.textContent = msg;
     const badge = document.getElementById('syncStatus');
     const syncText = document.getElementById('syncText');
+    if (!isOnlineNow()) {
+      updateSyncBadgeVisual();
+      return;
+    }
     if (isSaving) {
       badge.classList.remove('offline');
       badge.classList.add('saving');
@@ -1020,6 +1851,21 @@
     });
   }
 
+  function upsertLocalDetailRow(record) {
+    const list = getLocalDetails();
+    const idx = list.findIndex(r => String(r.id) === String(record.id));
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...record };
+    } else {
+      list.push(record);
+    }
+    setLocalDetails(list);
+  }
+
+  function removeLocalDetailRow(id) {
+    setLocalDetails(getLocalDetails().filter(r => String(r.id) !== String(id)));
+  }
+
   async function syncRowToSupabase(rowDiv) {
     if (rowDiv.dataset.saving === 'true') {
       rowDiv.dataset.pending = 'true';
@@ -1037,7 +1883,12 @@
       if (existingId) {
         delete rowDiv.dataset.dbId;
         delete rowDiv.dataset.savedDate;
-        await db.from('chi_tiet_ban_ngay').delete().eq('id', existingId);
+        removeLocalDetailRow(existingId);
+        if (isOnlineNow() && !String(existingId).startsWith('local_')) {
+          await db.from('chi_tiet_ban_ngay').delete().eq('id', existingId);
+        } else if (!String(existingId).startsWith('local_')) {
+          enqueueSyncAction({ type: 'delete_detail', id: existingId });
+        }
         await loadData();
       }
       return;
@@ -1048,9 +1899,6 @@
     const nhapNum = nhapRaw === '' ? (kgNum * gbNum) : Number(nhapRaw);
     const activeDate = ngayInput.value;
 
-    rowDiv.dataset.saving = 'true';
-    setSaveState('⏳ Đang lưu lên Supabase...', true);
-
     const payload = {
       ngay_giao_dich: activeDate,
       nguoi_ban: nb,
@@ -1060,17 +1908,34 @@
       tien_nhap: nhapNum
     };
 
+    const rowId = existingId || ('local_row_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+    if (!existingId) {
+      rowDiv.dataset.dbId = rowId;
+    }
+    rowDiv.dataset.savedDate = activeDate;
+    upsertLocalDetailRow({ id: rowId, ...payload });
+
+    rowDiv.dataset.saving = 'true';
+    setSaveState('⏳ Đang lưu...', true);
+
     try {
-      if (existingId) {
-        const { error } = await db.from('chi_tiet_ban_ngay').update(payload).eq('id', existingId);
+      if (!isOnlineNow()) {
+        enqueueSyncAction({ type: 'upsert_detail', id: rowId, payload });
+        setSaveState('✓ Đã lưu vào máy (mất Wi-Fi, tự đồng bộ sau)', false);
+        await loadData();
+        return;
+      }
+
+      if (!String(rowId).startsWith('local_')) {
+        const { error } = await db.from('chi_tiet_ban_ngay').update(payload).eq('id', rowId);
         if (error) throw error;
-        rowDiv.dataset.savedDate = activeDate;
       } else {
         const { data, error } = await db.from('chi_tiet_ban_ngay').insert([payload]).select('id').single();
         if (error) throw error;
         if (data?.id) {
+          removeLocalDetailRow(rowId);
+          upsertLocalDetailRow({ id: data.id, ...payload });
           rowDiv.dataset.dbId = String(data.id);
-          rowDiv.dataset.savedDate = activeDate;
         }
       }
 
@@ -1080,8 +1945,9 @@
       setSaveState('✓ Đã tự động lưu lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
       await loadData();
     } catch (err) {
-      console.error('Lỗi tự lưu:', err.message);
-      setSaveState('⚠ Lỗi lưu: ' + err.message, false);
+      enqueueSyncAction({ type: 'upsert_detail', id: rowDiv.dataset.dbId || rowId, payload });
+      setSaveState('✓ Đã lưu vào máy (chờ đồng bộ lại)', false);
+      await loadData();
     } finally {
       rowDiv.dataset.saving = 'false';
       if (rowDiv.dataset.pending === 'true') {
@@ -1169,7 +2035,12 @@
 
     setSaveState('⏳ Đang xóa dòng...', true);
     if (existingId) {
-      await db.from('chi_tiet_ban_ngay').delete().eq('id', existingId);
+      removeLocalDetailRow(existingId);
+      if (isOnlineNow() && !String(existingId).startsWith('local_')) {
+        await db.from('chi_tiet_ban_ngay').delete().eq('id', existingId);
+      } else if (!String(existingId).startsWith('local_')) {
+        enqueueSyncAction({ type: 'delete_detail', id: existingId });
+      }
     }
 
     if (entryRowsContainer.children.length > DEFAULT_MIN_ROWS) {
@@ -1196,11 +2067,32 @@
     const rawText = tienBanNgayInput.value.trim();
     const parsed = parseSumExpression(rawText);
     const val = rawText === '' ? 0 : parsed.total;
+    const shouldDelete = val === 0 && rawText === '';
+
+    const salesMap = getLocalSales();
+    if (shouldDelete) {
+      delete salesMap[dateVal];
+    } else {
+      salesMap[dateVal] = val;
+    }
+    setLocalSales(salesMap);
 
     updateTienBanPreview();
     setSaveState('⏳ Đang lưu tiền bán ngày...', true);
 
-    if (val === 0 && rawText === '') {
+    if (!isOnlineNow()) {
+      enqueueSyncAction({
+        type: 'upsert_sale',
+        ngay_giao_dich: dateVal,
+        tien_ban_ngay: val,
+        deleteSale: shouldDelete
+      });
+      setSaveState('✓ Đã lưu tiền bán vào máy (mất Wi-Fi, tự đồng bộ sau)', false);
+      await loadData();
+      return;
+    }
+
+    if (shouldDelete) {
       await db.from('tien_ban_ngay').delete().eq('ngay_giao_dich', dateVal);
       setSaveState('✓ Đã cập nhật', false);
       await loadData();
@@ -1212,7 +2104,9 @@
       .upsert([{ ngay_giao_dich: dateVal, tien_ban_ngay: val }], { onConflict: 'ngay_giao_dich' });
 
     if (error) {
-      setSaveState('⚠ Lỗi lưu tiền bán: ' + error.message, false);
+      enqueueSyncAction({ type: 'upsert_sale', ngay_giao_dich: dateVal, tien_ban_ngay: val, deleteSale: false });
+      setSaveState('✓ Đã lưu tiền bán vào máy (chờ đồng bộ lại)', false);
+      await loadData();
       return;
     }
 
@@ -1253,6 +2147,9 @@
         loadData();
       }
     }
+    if (isOnlineNow() && getSyncQueue().length > 0) {
+      flushSyncQueue();
+    }
   }, 15000);
 
   async function updateCell(id, field, rawValue, currentKg, currentPrice) {
@@ -1266,22 +2163,65 @@
     } else if (field === 'tien_nhap') {
       payload[field] = rawValue === '' ? 0 : Number(rawValue);
     } else {
-      payload[field] = rawValue.trim();
+      payload[field] = keepExactDiacritics(rawValue);
     }
 
+    const updatedLocal = getLocalDetails().map(r => String(r.id) === String(id) ? { ...r, ...payload } : r);
+    setLocalDetails(updatedLocal);
     setSaveState('⏳ Đang cập nhật...', true);
+
+    if (!isOnlineNow() || String(id).startsWith('local_')) {
+      enqueueSyncAction({ type: 'upsert_detail', id, payload });
+      setSaveState('✓ Đã lưu thay đổi vào máy (tự đồng bộ khi có Wi-Fi)', false);
+      await loadData();
+      return;
+    }
+
     const { error } = await db.from('chi_tiet_ban_ngay').update(payload).eq('id', id);
     if (error) {
-      setSaveState('⚠ Lỗi cập nhật: ' + error.message, false);
+      enqueueSyncAction({ type: 'upsert_detail', id, payload });
+      setSaveState('✓ Đã lưu thay đổi vào máy (chờ đồng bộ lại)', false);
+      await loadData();
       return;
     }
     setSaveState('✓ Đã tự động lưu lúc ' + new Date().toLocaleTimeString('vi-VN'), false);
     await loadData();
   }
 
+  function mergeMonthDetails(serverRows, localRows, startDate, endDate) {
+    const map = new Map();
+    (serverRows || []).forEach(r => map.set(String(r.id), { ...r }));
+    (localRows || [])
+      .filter(r => r.ngay_giao_dich >= startDate && r.ngay_giao_dich <= endDate)
+      .forEach(r => {
+        if (String(r.id).startsWith('local_') || !isOnlineNow() || getSyncQueue().some(q => String(q.id) === String(r.id))) {
+          map.set(String(r.id), { ...map.get(String(r.id)), ...r });
+        }
+      });
+    return Array.from(map.values()).sort((a, b) =>
+      String(a.ngay_giao_dich).localeCompare(String(b.ngay_giao_dich)) || String(a.id).localeCompare(String(b.id))
+    );
+  }
+
+  function mergeMonthSales(serverSales, localSalesMap, startDate, endDate) {
+    const saleMap = {};
+    (serverSales || []).forEach(s => {
+      saleMap[s.ngay_giao_dich] = Number(s.tien_ban_ngay || 0);
+    });
+    Object.entries(localSalesMap || {}).forEach(([dateKey, amount]) => {
+      if (dateKey >= startDate && dateKey <= endDate) {
+        if (!isOnlineNow() || getSyncQueue().some(q => q.type === 'upsert_sale' && q.ngay_giao_dich === dateKey)) {
+          saleMap[dateKey] = Number(amount || 0);
+        }
+      }
+    });
+    return saleMap;
+  }
+
   async function loadData() {
-    if (isReloadingFromServer) return;
-    isReloadingFromServer = true;
+    if (isReloading) return;
+    isReloading = true;
+    updateSyncBadgeVisual();
 
     try {
       const selectedDate = ngayInput.value;
@@ -1297,29 +2237,41 @@
       document.getElementById('footMonthLabel').textContent = `TỔNG CỘNG THÁNG ${monthLabel}`;
       document.getElementById('monthCardLabel').textContent = `Tổng Tháng ${monthLabel} (Tiền bán − Nhập)`;
 
-      const [detailRes, saleRes] = await Promise.all([
-        db.from('chi_tiet_ban_ngay')
-          .select('*')
-          .gte('ngay_giao_dich', startDate)
-          .lte('ngay_giao_dich', endDate)
-          .order('ngay_giao_dich', { ascending: true })
-          .order('id', { ascending: true }),
-        db.from('tien_ban_ngay')
-          .select('*')
-          .gte('ngay_giao_dich', startDate)
-          .lte('ngay_giao_dich', endDate)
-      ]);
+      let serverDetails = [];
+      let serverSales = [];
 
-      if (detailRes.error || saleRes.error) {
-        console.error('Lỗi tải dữ liệu:', detailRes.error?.message || saleRes.error?.message);
-        return;
+      if (isOnlineNow()) {
+        const [detailRes, saleRes] = await Promise.all([
+          db.from('chi_tiet_ban_ngay')
+            .select('*')
+            .gte('ngay_giao_dich', startDate)
+            .lte('ngay_giao_dich', endDate)
+            .order('ngay_giao_dich', { ascending: true })
+            .order('id', { ascending: true }),
+          db.from('tien_ban_ngay')
+            .select('*')
+            .gte('ngay_giao_dich', startDate)
+            .lte('ngay_giao_dich', endDate)
+        ]);
+
+        if (!detailRes.error) {
+          serverDetails = detailRes.data || [];
+          const keptLocal = getLocalDetails().filter(r => String(r.id).startsWith('local_') || r.ngay_giao_dich < startDate || r.ngay_giao_dich > endDate);
+          const mergedAll = [...serverDetails.filter(r => r.ngay_giao_dich >= startDate && r.ngay_giao_dich <= endDate), ...keptLocal];
+          setLocalDetails(mergedAll);
+        }
+        if (!saleRes.error) {
+          serverSales = saleRes.data || [];
+          const nextSales = { ...getLocalSales() };
+          serverSales.forEach(s => {
+            nextSales[s.ngay_giao_dich] = Number(s.tien_ban_ngay || 0);
+          });
+          setLocalSales(nextSales);
+        }
       }
 
-      const details = detailRes.data || [];
-      const saleMap = {};
-      (saleRes.data || []).forEach(s => {
-        saleMap[s.ngay_giao_dich] = Number(s.tien_ban_ngay || 0);
-      });
+      const details = mergeMonthDetails(serverDetails, getLocalDetails(), startDate, endDate);
+      const saleMap = mergeMonthSales(serverSales, getLocalSales(), startDate, endDate);
 
       if (document.activeElement !== tienBanNgayInput) {
         tienBanNgayInput.value = saleMap[selectedDate] !== undefined ? String(saleMap[selectedDate]) : '';
@@ -1394,28 +2346,28 @@
           tr.innerHTML = `
             <td></td>
             <td>
-              <input type="text" class="cell-edit wide" value="${row.nguoi_ban || ''}" placeholder="-"
-                onchange="updateCell(${row.id}, 'nguoi_ban', this.value)" />
+              <input type="text" class="cell-edit wide" value="${keepExactDiacritics(row.nguoi_ban || '')}" placeholder="-"
+                onchange="updateCell('${row.id}', 'nguoi_ban', this.value)" />
             </td>
             <td>
-              <input type="text" class="cell-edit wide" value="${row.nguyen_lieu || ''}" placeholder="-"
-                onchange="updateCell(${row.id}, 'nguyen_lieu', this.value)" />
+              <input type="text" class="cell-edit wide" value="${keepExactDiacritics(row.nguyen_lieu || '')}" placeholder="-"
+                onchange="updateCell('${row.id}', 'nguyen_lieu', this.value)" />
             </td>
             <td>
               <input type="number" step="any" class="cell-edit" value="${row._kg}"
-                onchange="updateCell(${row.id}, 'so_luong_kg', this.value, ${row._kg}, ${row._gb})" />
+                onchange="updateCell('${row.id}', 'so_luong_kg', this.value, ${row._kg}, ${row._gb})" />
             </td>
             <td class="col-sale">
               <input type="number" step="any" class="cell-edit" value="${row._gb}"
-                onchange="updateCell(${row.id}, 'gia_ban', this.value, ${row._kg}, ${row._gb})" />
+                onchange="updateCell('${row.id}', 'gia_ban', this.value, ${row._kg}, ${row._gb})" />
             </td>
             <td class="col-import">
               <input type="number" step="any" class="cell-edit" value="${row._nhap}"
-                onchange="updateCell(${row.id}, 'tien_nhap', this.value)" />
+                onchange="updateCell('${row.id}', 'tien_nhap', this.value)" />
             </td>
             <td></td>
             <td></td>
-            <td><button type="button" class="btn-del" title="Xóa dòng này (giữ tiền bán ngày)" onclick="deleteRow(${row.id})">Xóa</button></td>
+            <td><button type="button" class="btn-del" title="Xóa dòng này (giữ tiền bán ngày)" onclick="deleteRow('${row.id}')">Xóa</button></td>
           `;
           tbody.appendChild(tr);
         });
@@ -1452,16 +2404,26 @@
 
       await loadNotes(startDate, endDate);
     } finally {
-      isReloadingFromServer = false;
+      isReloading = false;
+      updateSyncBadgeVisual();
     }
   }
 
   async function deleteRow(id) {
     if (!confirm('Xóa dòng này? (Tiền bán ngày vẫn giữ nguyên)')) return;
     setSaveState('⏳ Đang xóa dòng...', true);
-    await db.from('chi_tiet_ban_ngay').delete().eq('id', id);
+    removeLocalDetailRow(id);
     clearDraftRowIfMatchesId(id);
-    setSaveState('✓ Đã xóa dòng (giữ nguyên tiền bán ngày)', false);
+
+    if (isOnlineNow() && !String(id).startsWith('local_')) {
+      await db.from('chi_tiet_ban_ngay').delete().eq('id', id);
+      setSaveState('✓ Đã xóa dòng (giữ nguyên tiền bán ngày)', false);
+    } else {
+      if (!String(id).startsWith('local_')) {
+        enqueueSyncAction({ type: 'delete_detail', id });
+      }
+      setSaveState('✓ Đã xóa dòng trên máy (tự đồng bộ khi có Wi-Fi)', false);
+    }
     await loadData();
   }
 
@@ -1469,44 +2431,59 @@
     if (!confirm(`Xóa toàn bộ dữ liệu và tiền bán của ngày ${formatDateVN(dateStr)}?`)) return;
     setSaveState('⏳ Đang xóa cả ngày...', true);
 
-    const { data: dayRows } = await db
-      .from('chi_tiet_ban_ngay')
-      .select('id')
-      .eq('ngay_giao_dich', dateStr);
+    const remainingDetails = getLocalDetails().filter(r => r.ngay_giao_dich !== dateStr);
+    const removedRows = getLocalDetails().filter(r => r.ngay_giao_dich === dateStr);
+    setLocalDetails(remainingDetails);
 
-    await Promise.all([
-      db.from('chi_tiet_ban_ngay').delete().eq('ngay_giao_dich', dateStr),
-      db.from('tien_ban_ngay').delete().eq('ngay_giao_dich', dateStr)
-    ]);
+    const nextSales = { ...getLocalSales() };
+    delete nextSales[dateStr];
+    setLocalSales(nextSales);
 
-    (dayRows || []).forEach(r => clearDraftRowIfMatchesId(r.id));
+    removedRows.forEach(r => clearDraftRowIfMatchesId(r.id));
     if (ngayInput.value === dateStr) {
       tienBanNgayInput.value = '';
       updateTienBanPreview();
     }
 
-    setSaveState('✓ Đã xóa toàn bộ dữ liệu và tiền bán ngày', false);
+    if (isOnlineNow()) {
+      await Promise.all([
+        db.from('chi_tiet_ban_ngay').delete().eq('ngay_giao_dich', dateStr),
+        db.from('tien_ban_ngay').delete().eq('ngay_giao_dich', dateStr)
+      ]);
+      setSaveState('✓ Đã xóa toàn bộ dữ liệu và tiền bán ngày', false);
+    } else {
+      enqueueSyncAction({ type: 'delete_day', ngay_giao_dich: dateStr });
+      setSaveState('✓ Đã xóa ngày trên máy (tự đồng bộ khi có Wi-Fi)', false);
+    }
+
     await loadData();
   }
 
   function initRealtime() {
-    const badge = document.getElementById('syncStatus');
-    const syncText = document.getElementById('syncText');
-
     db.channel('realtime-nhap-ban-ngay')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chi_tiet_ban_ngay' }, loadData)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tien_ban_ngay' }, loadData)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ghi_chu_ngay' }, loadData)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
-          badge.classList.remove('offline');
-          syncText.textContent = 'Đang đồng bộ trực tiếp';
+          updateSyncBadgeVisual();
+          flushSyncQueue();
         } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-          badge.classList.add('offline');
-          syncText.textContent = 'Mất kết nối đồng bộ';
+          updateSyncBadgeVisual();
         }
       });
   }
+
+  window.addEventListener('online', async () => {
+    updateSyncBadgeVisual();
+    await flushSyncQueue();
+    await loadData();
+  });
+
+  window.addEventListener('offline', () => {
+    updateSyncBadgeVisual();
+    setSaveState('⚠ Đang mất Wi-Fi — mọi nhập & sửa vẫn được lưu tự động trên máy', false);
+  });
 
   ngayInput.addEventListener('change', async () => {
     if (!ngayInput.value) return;
@@ -1522,7 +2499,7 @@
     loadData();
   });
 
-  document.addEventListener('visibilitychange', () => {
+  document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible') {
       const latest = getNowRealtimeDate();
       if (latest.dateStr !== currentRealtimeDate) {
@@ -1536,10 +2513,14 @@
           initDefaultRows(DEFAULT_MIN_ROWS);
         }
       }
-      loadData();
+      if (isOnlineNow()) {
+        await flushSyncQueue();
+      }
+      await loadData();
     }
   });
 
+  updateSyncBadgeVisual();
   loadData();
   initRealtime();
 </script>
